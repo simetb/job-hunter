@@ -1,17 +1,17 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["error", "estado", "resumen", "pendientes", "navegador"],
+  "required": ["error", "status", "summary", "todo", "browser"],
   "properties": {
     "error": { "type": ["string", "null"] },
-    "estado": { "type": "string", "enum": ["lista", "requiere_accion"] },
-    "resumen": { "type": "string" },
-    "pendientes": { "type": "array", "items": { "type": "string" } },
-    "navegador": {
+    "status": { "type": "string", "enum": ["ready", "needs_action"] },
+    "summary": { "type": "string" },
+    "todo": { "type": "array", "items": { "type": "string" } },
+    "browser": {
       "type": ["object", "null"],
       "additionalProperties": false,
-      "required": ["id", "nombre"],
-      "properties": { "id": { "type": "string" }, "nombre": { "type": "string" } }
+      "required": ["id", "name"],
+      "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
     }
   }
 }

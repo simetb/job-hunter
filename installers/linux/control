@@ -1,0 +1,17 @@
+Package: job-hunter
+Version: @VERSION@
+Architecture: all
+Maintainer: Job Hunter <job-hunter@localhost>
+Section: misc
+Priority: optional
+Installed-Size: @SIZE@
+Depends: python3 (>= 3.10), python3-venv, libpango-1.0-0, libpangoft2-1.0-0, libharfbuzz0b, procps
+Recommends: libharfbuzz-subset0, libnotify-bin
+Suggests: chromium
+Description: Searches for jobs and prepares your applications
+ Local web application that searches for jobs, compares your profile with
+ them and creates tailored CVs with the AI you choose: Claude Code, Codex or
+ an external one through its API.
+ .
+ The first launch needs an internet connection: it installs the Python
+ dependencies in your user's data folder.

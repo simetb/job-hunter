@@ -1,2 +1,2 @@
 #!/bin/sh
-exec python3 "$(dirname "$0")/job_hunter.py" iniciar
+exec python3 "$(dirname "$0")/job_hunter.py" start

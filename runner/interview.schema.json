@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["profile", "questions"],
+  "properties": {
+    "profile": { "type": "string" },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["question", "hint"],
+        "properties": {
+          "question": { "type": "string" },
+          "hint": { "type": "string" }
+        }
+      }
+    }
+  }
+}

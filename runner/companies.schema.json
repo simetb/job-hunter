@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "summary",
+    "companies"
+  ],
+  "properties": {
+    "summary": {
+      "type": "string"
+    },
+    "companies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "sector",
+          "country",
+          "website",
+          "reason",
+          "confirmed_openings"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sector": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only the domain of its careers page, such as careers.company.com"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "confirmed_openings": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

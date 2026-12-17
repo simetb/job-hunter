@@ -1,0 +1,16 @@
+# The `tree` folder is prepared by installers/build.py.
+pkgname=job-hunter
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Searches for jobs and prepares your applications with the AI you choose'
+arch=(any)
+license=(custom)
+depends=(python pango harfbuzz ttf-font procps-ng)  # without any font, Pango fails when creating the PDF
+optdepends=('chromium: show it in its own window, if you have no Chrome, Edge or Brave'
+            'libnotify: notifications when opening and closing from the menu')
+install=job-hunter.install
+options=(!strip)
+
+package() {
+    cp -r --no-preserve=ownership "$startdir/tree/usr" "$pkgdir/"
+}

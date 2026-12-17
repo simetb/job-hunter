@@ -1,0 +1,6 @@
+post_install() {
+    echo 'The first launch needs internet: it installs the Python dependencies in your data folder.'
+}
+pre_remove() {
+    pkill -TERM -f '/usr/share/job-hunter/(launcher\.py serve|programa\.py servir)' || true
+}

@@ -2,69 +2,69 @@
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "idioma",
-    "nombre",
-    "titular",
-    "contacto",
-    "resumen",
-    "experiencia",
-    "proyectos",
-    "habilidades",
-    "educacion",
-    "certificaciones",
-    "idiomas",
-    "avisos",
-    "diseno"
+    "language",
+    "name",
+    "headline",
+    "contact",
+    "summary",
+    "experience",
+    "projects",
+    "skills",
+    "education",
+    "certifications",
+    "languages",
+    "warnings",
+    "design"
   ],
   "properties": {
-    "idioma": {
+    "language": {
       "type": "string",
       "enum": [
         "es",
         "en"
       ]
     },
-    "nombre": {
+    "name": {
       "type": "string"
     },
-    "titular": {
+    "headline": {
       "type": "string"
     },
-    "contacto": {
+    "contact": {
       "type": "array",
       "items": {
         "type": "string"
       }
     },
-    "resumen": {
+    "summary": {
       "type": "string"
     },
-    "experiencia": {
+    "experience": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "puesto",
-          "empresa",
-          "ubicacion",
-          "periodo",
-          "logros"
+          "title",
+          "company",
+          "location",
+          "period",
+          "achievements"
         ],
         "properties": {
-          "puesto": {
+          "title": {
             "type": "string"
           },
-          "empresa": {
+          "company": {
             "type": "string"
           },
-          "ubicacion": {
+          "location": {
             "type": "string"
           },
-          "periodo": {
+          "period": {
             "type": "string"
           },
-          "logros": {
+          "achievements": {
             "type": "array",
             "items": {
               "type": "string"
@@ -73,39 +73,39 @@
         }
       }
     },
-    "proyectos": {
+    "projects": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "nombre",
-          "descripcion"
+          "name",
+          "description"
         ],
         "properties": {
-          "nombre": {
+          "name": {
             "type": "string"
           },
-          "descripcion": {
+          "description": {
             "type": "string"
           }
         }
       }
     },
-    "habilidades": {
+    "skills": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "categoria",
-          "elementos"
+          "category",
+          "items"
         ],
         "properties": {
-          "categoria": {
+          "category": {
             "type": "string"
           },
-          "elementos": {
+          "items": {
             "type": "array",
             "items": {
               "type": "string"
@@ -114,143 +114,143 @@
         }
       }
     },
-    "educacion": {
+    "education": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "titulo",
-          "centro",
-          "periodo"
+          "degree",
+          "institution",
+          "period"
         ],
         "properties": {
-          "titulo": {
+          "degree": {
             "type": "string"
           },
-          "centro": {
+          "institution": {
             "type": "string"
           },
-          "periodo": {
+          "period": {
             "type": "string"
           }
         }
       }
     },
-    "certificaciones": {
+    "certifications": {
       "type": "array",
       "items": {
         "type": "string"
       }
     },
-    "idiomas": {
+    "languages": {
       "type": "array",
       "items": {
         "type": "string"
       }
     },
-    "avisos": {
+    "warnings": {
       "type": "array",
       "items": {
         "type": "string"
       }
     },
-    "diseno": {
+    "design": {
       "anyOf": [
         {
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "secciones",
-            "lado_lateral",
-            "fuente",
-            "color_principal",
-            "fondo_cabecera",
-            "fondo_lateral",
-            "cabecera_centrada",
-            "titulos_mayusculas",
-            "titulos_subrayados"
+            "sections",
+            "sidebar_side",
+            "font",
+            "accent_color",
+            "header_background",
+            "sidebar_background",
+            "centered_header",
+            "uppercase_headings",
+            "underlined_headings"
           ],
           "properties": {
-            "secciones": {
+            "sections": {
               "type": "array",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "clave",
-                  "titulo",
-                  "columna"
+                  "key",
+                  "title",
+                  "column"
                 ],
                 "properties": {
-                  "clave": {
+                  "key": {
                     "type": "string",
                     "enum": [
-                      "contacto",
-                      "resumen",
-                      "experiencia",
-                      "proyectos",
-                      "habilidades",
-                      "educacion",
-                      "certificaciones",
-                      "idiomas"
+                      "contact",
+                      "summary",
+                      "experience",
+                      "projects",
+                      "skills",
+                      "education",
+                      "certifications",
+                      "languages"
                     ]
                   },
-                  "titulo": {
+                  "title": {
                     "type": "string"
                   },
-                  "columna": {
+                  "column": {
                     "type": "string",
                     "enum": [
-                      "principal",
-                      "lateral"
+                      "main",
+                      "sidebar"
                     ]
                   }
                 }
               }
             },
-            "lado_lateral": {
+            "sidebar_side": {
               "type": "string",
               "enum": [
-                "izquierda",
-                "derecha"
+                "left",
+                "right"
               ]
             },
-            "fuente": {
+            "font": {
               "type": "string",
               "enum": [
                 "sans",
                 "serif"
               ]
             },
-            "color_principal": {
+            "accent_color": {
               "type": [
                 "string",
                 "null"
               ],
               "description": "#rrggbb"
             },
-            "fondo_cabecera": {
+            "header_background": {
               "type": [
                 "string",
                 "null"
               ],
               "description": "#rrggbb"
             },
-            "fondo_lateral": {
+            "sidebar_background": {
               "type": [
                 "string",
                 "null"
               ],
               "description": "#rrggbb"
             },
-            "cabecera_centrada": {
+            "centered_header": {
               "type": "boolean"
             },
-            "titulos_mayusculas": {
+            "uppercase_headings": {
               "type": "boolean"
             },
-            "titulos_subrayados": {
+            "underlined_headings": {
               "type": "boolean"
             }
           }

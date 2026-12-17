@@ -1,0 +1,7 @@
+#!/bin/sh
+# On removal, close the program. On upgrade, the program does it itself the next time it is opened.
+if [ "$1" = remove ]; then
+    # Also matches a copy started before the launcher was renamed.
+    pkill -TERM -f '/usr/share/job-hunter/(launcher\.py serve|programa\.py servir)' || true
+fi
+exit 0

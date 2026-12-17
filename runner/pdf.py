@@ -1,24 +1,24 @@
-"""Lectura de los PDF: su texto y, para la plantilla, una imagen de las primeras páginas."""
+"""Reading PDFs: their text and, for the template, an image of the first pages."""
 
 from pathlib import Path
 
 import pypdfium2
 
 
-def texto(ruta: Path) -> str:
-    """Texto de todas las páginas. Vacío si el PDF no contiene texto, por ejemplo si está escaneado."""
-    with pypdfium2.PdfDocument(ruta) as pdf:
-        paginas = [pagina.get_textpage().get_text_bounded() for pagina in pdf]
-    # PDFium marca con U+FFFE el guion que parte una palabra al final de una línea.
-    completo = "\n\n".join(paginas).replace("\r\n", "\n").replace("￾", "-").replace("\0", "")
-    return completo.rstrip() if completo.strip() else ""
+def extract_text(path: Path) -> str:
+    """Text of all pages. Empty if the PDF has no text, for example when it is scanned."""
+    with pypdfium2.PdfDocument(path) as pdf:
+        pages = [page.get_textpage().get_text_bounded() for page in pdf]
+    # PDFium marks with U+FFFE the hyphen that splits a word at the end of a line.
+    full = "\n\n".join(pages).replace("\r\n", "\n").replace("￾", "-").replace("\0", "")
+    return full.rstrip() if full.strip() else ""
 
 
-def imagenes(ruta: Path, destino: Path, maximo: int = 2, ppp: int = 80) -> list[Path]:
-    """Guarda como PNG las primeras páginas y devuelve sus rutas."""
-    rutas = []
-    with pypdfium2.PdfDocument(ruta) as pdf:
-        for n in range(min(maximo, len(pdf))):
-            rutas.append(destino / f"plantilla-{n + 1}.png")
-            pdf[n].render(scale=ppp / 72).to_pil().save(rutas[-1])
-    return rutas
+def render_pages(path: Path, target: Path, limit: int = 2, dpi: int = 80) -> list[Path]:
+    """Save the first pages as PNG and return their paths."""
+    paths = []
+    with pypdfium2.PdfDocument(path) as pdf:
+        for n in range(min(limit, len(pdf))):
+            paths.append(target / f"template-{n + 1}.png")
+            pdf[n].render(scale=dpi / 72).to_pil().save(paths[-1])
+    return paths

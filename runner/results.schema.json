@@ -3,8 +3,8 @@
   "additionalProperties": false,
   "required": [
     "error",
-    "resumen",
-    "ofertas"
+    "summary",
+    "jobs"
   ],
   "properties": {
     "error": {
@@ -13,106 +13,106 @@
         "null"
       ]
     },
-    "resumen": {
+    "summary": {
       "type": "string"
     },
-    "ofertas": {
+    "jobs": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "id",
-          "puesto",
-          "empresa",
-          "ubicacion",
-          "modalidad",
-          "salario_minimo",
-          "salario_maximo",
-          "fecha_publicacion",
-          "tecnologias",
-          "compatibilidad",
-          "motivo_compatibilidad",
-          "requisitos_faltantes",
-          "como_aplicar",
+          "title",
+          "company",
+          "location",
+          "work_mode",
+          "min_salary",
+          "max_salary",
+          "posted_date",
+          "technologies",
+          "match",
+          "match_reason",
+          "missing_requirements",
+          "how_to_apply",
           "url",
-          "estado"
+          "status"
         ],
         "properties": {
           "id": {
             "type": "string"
           },
-          "puesto": {
+          "title": {
             "type": "string"
           },
-          "empresa": {
+          "company": {
             "type": "string"
           },
-          "ubicacion": {
+          "location": {
             "type": "string"
           },
-          "modalidad": {
+          "work_mode": {
             "type": [
               "string",
               "null"
             ],
             "enum": [
-              "remoto",
-              "hibrido",
-              "presencial",
+              "remote",
+              "hybrid",
+              "onsite",
               null
             ]
           },
-          "salario_minimo": {
+          "min_salary": {
             "type": [
               "number",
               "null"
             ]
           },
-          "salario_maximo": {
+          "max_salary": {
             "type": [
               "number",
               "null"
             ]
           },
-          "fecha_publicacion": {
+          "posted_date": {
             "type": [
               "string",
               "null"
             ],
-            "description": "AAAA-MM-DD"
+            "description": "YYYY-MM-DD"
           },
-          "tecnologias": {
+          "technologies": {
             "type": "array",
-            "description": "Habilidades, herramientas o conocimientos que pide la oferta, de cualquier profesión",
+            "description": "Skills, tools or knowledge the job asks for, in any profession",
             "items": {
               "type": "string"
             }
           },
-          "compatibilidad": {
+          "match": {
             "type": "integer",
-            "description": "De 0 a 100"
+            "description": "From 0 to 100"
           },
-          "motivo_compatibilidad": {
+          "match_reason": {
             "type": "string"
           },
-          "requisitos_faltantes": {
+          "missing_requirements": {
             "type": "array",
             "items": {
               "type": "string"
             }
           },
-          "como_aplicar": {
+          "how_to_apply": {
             "type": "string",
-            "description": "Solo en publicaciones: medio que indican para postular"
+            "description": "Posts only: the way they say to apply"
           },
           "url": {
             "type": "string"
           },
-          "estado": {
+          "status": {
             "type": "string",
             "enum": [
-              "nueva"
+              "new"
             ]
           }
         }

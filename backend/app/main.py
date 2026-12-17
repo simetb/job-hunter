@@ -1,4 +1,4 @@
-"""API de Job Hunter."""
+"""Job Hunter API."""
 
 import os
 import secrets
@@ -12,396 +12,407 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .archivos import Conflicto
 from .models import (
-    MAX_PERFIL,
-    ConexionApi,
-    Empresas,
-    EstadoManual,
-    Portales,
-    PreferenciasGuardadas,
+    MAX_PROFILE,
+    ApiConnection,
+    Answer,
+    Companies,
+    Language,
+    ManualStatus,
+    Portals,
     Preferences,
-    Proveedor,
-    Respuesta,
-    TipoTarea,
-    url_copiada,
+    Provider,
+    SavedPreferences,
+    TaskType,
+    pasted_url,
 )
+from .persistence import Conflict
 from .store import Store
 
-# Los navegadores llevan cualquier nombre acabado en .localhost a este equipo, sin configurar nada.
-ANFITRIONES = ("jobhunter.localhost", "localhost", "127.0.0.1")
+# Browsers resolve any name ending in .localhost to this computer, with no configuration.
+ALLOWED_HOSTS = ("jobhunter.localhost", "localhost", "127.0.0.1")
 MAX_CV_BYTES = 10 * 1024 * 1024
 
-Linea = Annotated[str, StringConstraints(max_length=4000)]
+Line = Annotated[str, StringConstraints(max_length=4000)]
 
 
-class Eventos(BaseModel):
+class RunnerEvents(BaseModel):
     id: str
-    lineas: list[Linea] = Field(default=[], max_length=500)
-    filtrando: bool = False
+    lines: list[Line] = Field(default=[], max_length=500)
+    filtering: bool = False
 
 
-class Final(BaseModel):
+class RunnerFinish(BaseModel):
     id: str
-    error: Linea | None = None
-    resultado: dict[str, Any] | None = None
+    error: Line | None = None
+    result: dict[str, Any] | None = None
 
 
-OfertaId = Annotated[str, Field(pattern=r"^(\d{6,20}|[0-9a-f]{16})$")]
+JobId = Annotated[str, Field(pattern=r"^(\d{6,20}|[0-9a-f]{16})$")]
 
 
-class NuevaCandidatura(BaseModel):
-    oferta_id: OfertaId
+class NewApplication(BaseModel):
+    job_id: JobId
     cv_id: str | None = None
 
 
-class SeleccionPortales(BaseModel):
-    portales: Portales
+class PortalsRequest(BaseModel):
+    portals: Portals
 
 
-class SeleccionProveedor(BaseModel):
-    proveedor: Proveedor
+class ProviderRequest(BaseModel):
+    provider: Provider
 
 
-class SeleccionEmpresas(BaseModel):
-    empresas: Empresas
+class LanguageRequest(BaseModel):
+    language: Language
 
 
-class Lote(BaseModel):
-    candidaturas: list[NuevaCandidatura] = Field(min_length=1, max_length=50)
-    crear_cv: bool = False  # uno adaptado a cada oferta, en lugar de los indicados
-    aprobar: bool = True  # con `crear_cv`: esperar a que la persona revise cada CV
+class CompaniesRequest(BaseModel):
+    companies: Companies
 
 
-class NuevaMejora(BaseModel):
-    ofertas: list[OfertaId] = Field(min_length=1, max_length=20)
-    aplicar: bool = False  # al terminar, además de crear los CV, aplicar con ellos
-    aprobar: bool = True  # con `aplicar`: esperar a que la persona revise cada CV
+class ApplicationBatch(BaseModel):
+    applications: list[NewApplication] = Field(min_length=1, max_length=50)
+    create_cv: bool = False  # one adapted to each job, instead of the ones given
+    require_approval: bool = True  # with `create_cv`: wait for the person to review each CV
 
 
-class FinMejora(BaseModel):
-    ofertas: list[OfertaId] = Field(max_length=20)  # para las que se crea un CV
+class NewImprovement(BaseModel):
+    job_ids: list[JobId] = Field(min_length=1, max_length=20)
+    apply: bool = False  # when done, besides creating the CVs, apply with them
+    require_approval: bool = True  # with `apply`: wait for the person to review each CV
 
 
-class Aprobacion(BaseModel):
-    candidaturas: list[NuevaCandidatura] = Field(min_length=1, max_length=200)
+class FinishImprovement(BaseModel):
+    job_ids: list[JobId] = Field(max_length=20)  # those a CV is created for
 
 
-class NuevaTarea(BaseModel):
-    tipo: TipoTarea
-    oferta_id: OfertaId | None = None
+class Approval(BaseModel):
+    applications: list[NewApplication] = Field(min_length=1, max_length=200)
+
+
+class NewTask(BaseModel):
+    type: TaskType
+    job_id: JobId | None = None
     cv_id: str | None = None
-    respuestas: list[Respuesta] = Field(default=[], max_length=20)
-    # Solo para `evaluacion`: el enlace de la oferta y, si no se puede leer, su texto.
-    url: Annotated[str, Field(max_length=2000), AfterValidator(url_copiada)] | None = None
-    texto: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40_000)] = ""
+    answers: list[Answer] = Field(default=[], max_length=20)
+    # Only for `evaluation`: the job link and, if it cannot be read, its text.
+    url: Annotated[str, Field(max_length=2000), AfterValidator(pasted_url)] | None = None
+    text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40_000)] = ""
 
 
-class Importacion(BaseModel):
-    carpeta: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+class ImportRequest(BaseModel):
+    folder: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
-class Enlace(BaseModel):
+class OpenLinkRequest(BaseModel):
     url: Annotated[str, Field(max_length=2000, pattern=r"^https?://[^\s\\\"'<>]+$")]
 
 
-class Perfil(BaseModel):
-    contenido: str = Field(max_length=MAX_PERFIL)
+class Profile(BaseModel):
+    content: str = Field(max_length=MAX_PROFILE)
 
 
-class Progreso(BaseModel):
-    estado: EstadoManual
+class StatusUpdate(BaseModel):
+    status: ManualStatus
 
 
-async def leer_pdf(request: Request, x_nombre: str) -> tuple[bytes, str]:
-    """El PDF que llega en el cuerpo de la petición y su nombre sin extensión."""
-    contenido = bytearray()
-    async for parte in request.stream():
-        contenido += parte
-        if len(contenido) > MAX_CV_BYTES:
-            raise HTTPException(413, "El CV supera los 10 MB")
-    if not contenido.startswith(b"%PDF-"):
-        raise HTTPException(415, "El archivo no es un PDF")
-    return bytes(contenido), Path(unquote(x_nombre)).stem.strip()[:120] or "CV"
+async def read_pdf(request: Request, file_name_header: str) -> tuple[bytes, str]:
+    """The PDF in the request body and its name without extension."""
+    content = bytearray()
+    async for chunk in request.stream():
+        content += chunk
+        if len(content) > MAX_CV_BYTES:
+            raise HTTPException(413, "The CV exceeds 10 MB")
+    if not content.startswith(b"%PDF-"):
+        raise HTTPException(415, "The file is not a PDF")
+    return bytes(content), Path(unquote(file_name_header)).stem.strip()[:120] or "CV"
 
 
 def create_app(
     data_dir: Path,
     token: str,
-    puerto: int = 3000,
-    importar: Callable[[Path], object] | None = None,
-    abrir_enlace: Callable[[str], object] | None = None,
+    port: int = 3000,
+    import_data: Callable[[Path], object] | None = None,
+    open_link: Callable[[str], object] | None = None,
 ) -> FastAPI:
-    """Lo que solo existe en la versión sin Docker: `importar` copia los datos de otra instalación y
-    `abrir_enlace` abre una dirección en el navegador habitual, cuando la web se ve en su propia ventana."""
+    """What only exists in the non-Docker version: `import_data` copies the data of another
+    installation and `open_link` opens an address in the usual browser, when the web app is shown
+    in its own window."""
     if len(token) < 32:
-        raise RuntimeError("Falta el token del ejecutor; arranca la aplicación con su orden de inicio")
+        raise RuntimeError("The runner token is missing; start the app with its start command")
 
-    origenes = {f"http://{anfitrion}:{puerto}" for anfitrion in ANFITRIONES}
+    origins = {f"http://{host}:{port}" for host in ALLOWED_HOSTS}
 
     app = FastAPI(title="Job Hunter", docs_url=None, redoc_url=None, openapi_url=None)
     store = Store(data_dir)
 
     @app.middleware("http")
-    async def solo_origen_local(request: Request, call_next):
-        # Impide que otra web abierta en el navegador lance acciones.
-        origen = request.headers.get("origin")
-        if origen and origen not in origenes:
-            return JSONResponse({"detail": "Origen no permitido"}, status_code=403)
+    async def local_origin_only(request: Request, call_next):
+        # Stops another web page open in the browser from triggering actions.
+        origin = request.headers.get("origin")
+        if origin and origin not in origins:
+            return JSONResponse({"detail": "Origin not allowed"}, status_code=403)
         return await call_next(request)
 
-    # Impide ataques de DNS rebinding.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(ANFITRIONES))
+    # Stops DNS rebinding attacks.
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(ALLOWED_HOSTS))
 
-    @app.exception_handler(Conflicto)
-    async def conflicto(_: Request, exc: Conflicto) -> JSONResponse:
+    @app.exception_handler(Conflict)
+    async def conflict(_: Request, exc: Conflict) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
-    def ejecutor(authorization: Annotated[str, Header()] = "") -> None:
+    def runner(authorization: Annotated[str, Header()] = "") -> None:
         if not secrets.compare_digest(authorization.encode(), f"Bearer {token}".encode()):
-            raise HTTPException(401, "Token del ejecutor no válido")
+            raise HTTPException(401, "Invalid runner token")
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
     @app.get("/api/installation")
-    def instalacion() -> dict[str, bool]:
-        return {"importar": importar is not None}
+    def installation() -> dict[str, bool]:
+        return {"can_import": import_data is not None}
 
     @app.post("/api/installation/import", status_code=204)
-    def importar_datos(datos: Importacion) -> Response:
-        if importar is None:
-            raise HTTPException(404, "Esta instalación no puede importar datos.")
-        store.importar(lambda: importar(Path(datos.carpeta)))
+    def import_installation(data: ImportRequest) -> Response:
+        if import_data is None:
+            raise HTTPException(404, "This installation cannot import data.")
+        store.import_data(lambda: import_data(Path(data.folder)))
         return Response(status_code=204)
 
     @app.post("/api/installation/open-link", status_code=204)
-    def abrir_en_el_navegador(datos: Enlace) -> Response:
-        if abrir_enlace is None:
-            raise HTTPException(404, "Esta instalación no puede abrir enlaces.")
-        # Sin cifrar, solo los documentos de esta misma aplicación.
-        if not datos.url.startswith(("https://", *(f"{origen}/api/" for origen in origenes))):
-            raise HTTPException(422, "Dirección no permitida")
-        abrir_enlace(datos.url)
+    def open_in_browser(data: OpenLinkRequest) -> Response:
+        if open_link is None:
+            raise HTTPException(404, "This installation cannot open links.")
+        # Unencrypted only for the documents of this same app.
+        if not data.url.startswith(("https://", *(f"{origin}/api/" for origin in origins))):
+            raise HTTPException(422, "Address not allowed")
+        open_link(data.url)
         return Response(status_code=204)
 
     @app.get("/api/preferences")
-    def leer_preferencias() -> PreferenciasGuardadas:
+    def read_preferences() -> SavedPreferences:
         try:
-            return store.preferencias()
+            return store.preferences()
         except (OSError, ValueError) as exc:
-            raise HTTPException(500, f"preferences.json no es válido: {exc}") from exc
+            raise HTTPException(500, f"preferences.json is not valid: {exc}") from exc
 
     @app.put("/api/preferences")
-    def guardar_preferencias(prefs: Preferences) -> Preferences:
-        store.guardar_preferencias(prefs)
+    def save_preferences(prefs: Preferences) -> Preferences:
+        store.save_preferences(prefs)
         return prefs
 
-    @app.put("/api/preferences/portales")
-    def guardar_portales(datos: SeleccionPortales) -> PreferenciasGuardadas:
-        return store.guardar_portales(datos.portales)
+    @app.put("/api/preferences/portals")
+    def save_portals(data: PortalsRequest) -> SavedPreferences:
+        return store.save_portals(data.portals)
 
-    @app.put("/api/preferences/empresas")
-    def guardar_empresas(datos: SeleccionEmpresas) -> PreferenciasGuardadas:
-        return store.guardar_empresas(datos.empresas)
+    @app.put("/api/preferences/companies")
+    def save_companies(data: CompaniesRequest) -> SavedPreferences:
+        return store.save_companies(data.companies)
 
-    @app.put("/api/preferences/proveedor")
-    def guardar_proveedor(datos: SeleccionProveedor) -> PreferenciasGuardadas:
-        return store.guardar_proveedor(datos.proveedor)
+    @app.put("/api/preferences/provider")
+    def save_provider(data: ProviderRequest) -> SavedPreferences:
+        return store.save_provider(data.provider)
+
+    @app.put("/api/preferences/language")
+    def save_language(data: LanguageRequest) -> SavedPreferences:
+        # Its own route: PUT /api/preferences rejects preferences without job titles and locations.
+        return store.save_language(data.language)
 
     @app.get("/api/external-ai")
-    def ia_externa() -> dict[str, Any] | None:
-        return store.ia_externa()
+    def external_ai() -> dict[str, Any] | None:
+        return store.external_ai()
 
     @app.put("/api/external-ai")
-    def guardar_ia_externa(datos: ConexionApi) -> dict[str, Any] | None:
-        store.guardar_ia_externa(datos)
-        return store.ia_externa()
+    def save_external_ai(data: ApiConnection) -> dict[str, Any] | None:
+        store.save_external_ai(data)
+        return store.external_ai()
 
     @app.delete("/api/external-ai")
-    def quitar_ia_externa() -> None:
-        store.quitar_ia_externa()
+    def remove_external_ai() -> None:
+        store.remove_external_ai()
 
     @app.get("/api/cvs")
     def cvs() -> list[dict[str, Any]]:
         return store.docs.cvs()
 
     @app.post("/api/cvs", status_code=201)
-    async def subir_cv(
-        request: Request, x_nombre: Annotated[str, Header(max_length=900)] = ""
+    async def upload_cv(
+        request: Request, x_file_name: Annotated[str, Header(max_length=900)] = ""
     ) -> list[dict[str, Any]]:
-        store.subir_cv(*await leer_pdf(request, x_nombre))
+        store.upload_cv(*await read_pdf(request, x_file_name))
         return store.docs.cvs()
 
     @app.get("/api/cvs/{cv_id}/pdf")
-    def ver_cv(cv_id: str) -> FileResponse:
+    def view_cv(cv_id: str) -> FileResponse:
         return FileResponse(
-            store.docs.ruta(cv_id),
+            store.docs.path(cv_id),
             media_type="application/pdf",
-            filename=store.docs.cv(cv_id)["archivo"],
+            filename=store.docs.cv(cv_id)["file_name"],
             content_disposition_type="inline",
         )
 
-    @app.put("/api/cvs/{cv_id}/principal")
-    def hacer_principal(cv_id: str) -> list[dict[str, Any]]:
-        store.hacer_principal(cv_id)
+    @app.put("/api/cvs/{cv_id}/primary")
+    def make_primary(cv_id: str) -> list[dict[str, Any]]:
+        store.make_primary(cv_id)
         return store.docs.cvs()
 
     @app.delete("/api/cvs/{cv_id}")
-    def quitar_cv(cv_id: str) -> list[dict[str, Any]]:
-        store.quitar_cv(cv_id)
+    def remove_cv(cv_id: str) -> list[dict[str, Any]]:
+        store.remove_cv(cv_id)
         return store.docs.cvs()
 
     @app.get("/api/template")
-    def plantilla() -> dict[str, Any] | None:
-        return store.docs.plantilla()
+    def template() -> dict[str, Any] | None:
+        return store.docs.template()
 
     @app.put("/api/template")
-    async def subir_plantilla(
-        request: Request, x_nombre: Annotated[str, Header(max_length=900)] = ""
+    async def upload_template(
+        request: Request, x_file_name: Annotated[str, Header(max_length=900)] = ""
     ) -> dict[str, Any] | None:
-        store.docs.guardar_plantilla(*await leer_pdf(request, x_nombre))
-        return store.docs.plantilla()
+        store.docs.save_template(*await read_pdf(request, x_file_name))
+        return store.docs.template()
 
     @app.delete("/api/template")
-    def quitar_plantilla() -> None:
-        store.docs.quitar_plantilla()
+    def remove_template() -> None:
+        store.docs.remove_template()
 
     @app.get("/api/template/pdf")
-    def ver_plantilla() -> FileResponse:
-        return FileResponse(store.docs.ruta_plantilla(), media_type="application/pdf")
+    def view_template() -> FileResponse:
+        return FileResponse(store.docs.template_path(), media_type="application/pdf")
 
     @app.get("/api/browser")
-    def navegador() -> dict[str, Any] | None:
-        return store.docs.navegador()
+    def browser() -> dict[str, Any] | None:
+        return store.docs.browser()
 
     @app.delete("/api/browser")
-    def olvidar_navegador() -> None:
-        store.docs.olvidar_navegador()
+    def forget_browser() -> None:
+        store.docs.forget_browser()
 
     @app.get("/api/profile")
-    def perfil() -> Perfil:
-        return Perfil(contenido=store.docs.perfil())
+    def profile() -> Profile:
+        return Profile(content=store.docs.profile())
 
     @app.put("/api/profile")
-    def guardar_perfil(datos: Perfil) -> Perfil:
-        store.docs.guardar_perfil(datos.contenido)
-        return Perfil(contenido=store.docs.perfil())
+    def save_profile(data: Profile) -> Profile:
+        store.docs.save_profile(data.content)
+        return Profile(content=store.docs.profile())
 
     @app.post("/api/profile/interview/save")
-    def guardar_entrevista() -> Perfil:
-        store.terminar_borrador("entrevista", guardar=True)
-        return Perfil(contenido=store.docs.perfil())
+    def save_interview() -> Profile:
+        store.finish_draft("interview", save=True)
+        return Profile(content=store.docs.profile())
 
     @app.post("/api/profile/draft/save")
-    def guardar_borrador() -> Perfil:
-        store.terminar_borrador("perfil", guardar=True)
-        return Perfil(contenido=store.docs.perfil())
+    def save_draft() -> Profile:
+        store.finish_draft("profile", save=True)
+        return Profile(content=store.docs.profile())
 
     @app.delete("/api/profile/draft")
-    def descartar_borrador() -> list[dict[str, Any]]:
-        store.terminar_borrador("perfil", guardar=False)
-        return store.tareas()
+    def discard_draft() -> list[dict[str, Any]]:
+        store.finish_draft("profile", save=False)
+        return store.tasks()
 
     @app.delete("/api/profile/interview")
-    def descartar_entrevista() -> list[dict[str, Any]]:
-        store.terminar_borrador("entrevista", guardar=False)
-        return store.tareas()
+    def discard_interview() -> list[dict[str, Any]]:
+        store.finish_draft("interview", save=False)
+        return store.tasks()
 
     @app.get("/api/tasks")
-    def tareas() -> list[dict[str, Any]]:
-        return store.tareas()
+    def tasks() -> list[dict[str, Any]]:
+        return store.tasks()
 
     @app.post("/api/tasks", status_code=202)
-    def crear_tarea(datos: NuevaTarea) -> list[dict[str, Any]]:
-        store.crear_tarea(**dict(datos))
-        return store.tareas()
+    def create_task(data: NewTask) -> list[dict[str, Any]]:
+        store.create_task(data.type, data.job_id, data.cv_id, data.answers, data.url, data.text)
+        return store.tasks()
 
-    @app.delete("/api/evaluations/{oferta_id}")
-    def quitar_evaluacion(oferta_id: str) -> list[dict[str, Any]]:
-        store.quitar_evaluacion(oferta_id)
-        return store.tareas()
+    @app.delete("/api/evaluations/{job_id}")
+    def remove_evaluation(job_id: str) -> list[dict[str, Any]]:
+        store.remove_evaluation(job_id)
+        return store.tasks()
 
     @app.post("/api/improvements", status_code=202)
-    def mejorar(datos: NuevaMejora) -> list[dict[str, Any]]:
-        store.mejorar(datos.ofertas, datos.aplicar, datos.aprobar)
-        return store.tareas()
+    def improve(data: NewImprovement) -> list[dict[str, Any]]:
+        store.improve(data.job_ids, data.apply, data.require_approval)
+        return store.tasks()
 
     @app.post("/api/improvements/save")
-    def terminar_mejora(datos: FinMejora) -> dict[str, Any]:
-        store.terminar_mejora(datos.ofertas)
-        return {"perfil": store.docs.perfil(), "tareas": store.tareas(), "propuestas": store.candidaturas()}
+    def finish_improvement(data: FinishImprovement) -> dict[str, Any]:
+        store.finish_improvement(data.job_ids)
+        return {"profile": store.docs.profile(), "tasks": store.tasks(), "applications": store.applications()}
 
     @app.delete("/api/improvements")
-    def descartar_mejora() -> list[dict[str, Any]]:
-        store.descartar_mejora()
-        return store.tareas()
+    def discard_improvement() -> list[dict[str, Any]]:
+        store.discard_improvement()
+        return store.tasks()
 
     @app.get("/api/results")
-    def resultados() -> dict[str, Any]:
-        return store.resultados()
+    def results() -> dict[str, Any]:
+        return store.results()
 
     @app.get("/api/search")
-    def estado() -> dict[str, Any]:
-        return store.estado()
+    def search_state() -> dict[str, Any]:
+        return store.state()
 
     @app.post("/api/search", status_code=202)
-    def buscar() -> dict[str, Any]:
+    def start_search() -> dict[str, Any]:
         try:
-            store.iniciar()
+            store.start_search()
         except (OSError, ValueError) as exc:
-            raise HTTPException(500, f"preferences.json no es válido: {exc}") from exc
-        return store.estado()
+            raise HTTPException(500, f"preferences.json is not valid: {exc}") from exc
+        return store.state()
 
     @app.get("/api/applications")
-    def candidaturas() -> list[dict[str, Any]]:
-        return store.candidaturas()
+    def applications() -> list[dict[str, Any]]:
+        return store.applications()
 
     @app.post("/api/applications", status_code=202)
-    def preparar(datos: NuevaCandidatura) -> list[dict[str, Any]]:
-        store.preparar([(datos.oferta_id, datos.cv_id)])
-        return store.candidaturas()
+    def prepare_application(data: NewApplication) -> list[dict[str, Any]]:
+        store.prepare_applications([(data.job_id, data.cv_id)])
+        return store.applications()
 
     @app.post("/api/applications/batch", status_code=202)
-    def preparar_varias(datos: Lote) -> list[dict[str, Any]]:
-        pares = [(c.oferta_id, c.cv_id) for c in datos.candidaturas]
-        store.preparar(pares, datos.crear_cv, datos.aprobar)
-        return store.candidaturas()
+    def prepare_applications(data: ApplicationBatch) -> list[dict[str, Any]]:
+        pairs = [(a.job_id, a.cv_id) for a in data.applications]
+        store.prepare_applications(pairs, data.create_cv, data.require_approval)
+        return store.applications()
 
     @app.post("/api/applications/approve", status_code=202)
-    def aprobar_cv(datos: Aprobacion) -> list[dict[str, Any]]:
-        store.aprobar_cv([(c.oferta_id, c.cv_id) for c in datos.candidaturas])
-        return store.candidaturas()
+    def approve_cvs(data: Approval) -> list[dict[str, Any]]:
+        store.approve_cvs([(a.job_id, a.cv_id) for a in data.applications])
+        return store.applications()
 
-    @app.delete("/api/applications/{oferta_id}")
-    def quitar_de_la_cola(oferta_id: str) -> list[dict[str, Any]]:
-        store.quitar_de_la_cola(oferta_id)
-        return store.candidaturas()
+    @app.delete("/api/applications/{job_id}")
+    def remove_from_queue(job_id: str) -> list[dict[str, Any]]:
+        store.remove_from_queue(job_id)
+        return store.applications()
 
-    @app.patch("/api/applications/{oferta_id}")
-    def cambiar_estado(oferta_id: str, datos: Progreso) -> list[dict[str, Any]]:
-        store.cambiar_estado(oferta_id, datos.estado)
-        return store.candidaturas()
+    @app.patch("/api/applications/{job_id}")
+    def set_application_status(job_id: str, data: StatusUpdate) -> list[dict[str, Any]]:
+        store.set_status(job_id, data.status)
+        return store.applications()
 
-    @app.post("/api/runner/claim", dependencies=[Depends(ejecutor)])
-    def reclamar() -> dict[str, Any]:
-        return {"trabajo": store.reclamar()}
+    @app.post("/api/runner/claim", dependencies=[Depends(runner)])
+    def claim() -> dict[str, Any]:
+        return {"work": store.claim()}
 
-    @app.post("/api/runner/events", dependencies=[Depends(ejecutor)], status_code=204)
-    def eventos(datos: Eventos) -> Response:
-        store.registrar(datos.id, datos.lineas, datos.filtrando)
+    @app.post("/api/runner/events", dependencies=[Depends(runner)], status_code=204)
+    def events(data: RunnerEvents) -> Response:
+        store.record_events(data.id, data.lines, data.filtering)
         return Response(status_code=204)
 
-    @app.post("/api/runner/finish", dependencies=[Depends(ejecutor)], status_code=204)
-    def finalizar(datos: Final) -> Response:
-        store.finalizar(datos.id, datos.error, datos.resultado)
+    @app.post("/api/runner/finish", dependencies=[Depends(runner)], status_code=204)
+    def finish(data: RunnerFinish) -> Response:
+        store.finish(data.id, data.error, data.result)
         return Response(status_code=204)
 
     return app
 
 
-def desde_entorno() -> FastAPI:
-    """Factoría que usa uvicorn (`--factory`)."""
+def from_env() -> FastAPI:
+    """Factory used by uvicorn (`--factory`)."""
     token_file = Path(os.environ.get("RUNNER_TOKEN_FILE", "/run/secrets/runner_token"))
     return create_app(Path(os.environ.get("DATA_DIR", "/data")), token_file.read_text("utf-8").strip())

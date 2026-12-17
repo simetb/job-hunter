@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Arranca y detiene la versión con Docker: los contenedores y el ejecutor local.
+"""Start and stop the Docker version: the containers and the local runner.
 
-    python3 job_hunter.py iniciar
-    python3 job_hunter.py detener
+    python3 job_hunter.py start
+    python3 job_hunter.py stop
 
-Solo usa la biblioteca estándar. Las dependencias del ejecutor se instalan en .runtime/venv.
+Uses only the standard library. The runner's dependencies are installed in .runtime/venv.
 """
 
 import os
@@ -16,64 +16,64 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "runner"))
 
-from arranque import ErrorDeArranque, esperar, lanzar_aparte, preparar_token, python_con, responde  # noqa: E402
-from sistema import DATA, PARADA, RUNTIME, ejecutor_en_marcha, es_root, salida_utf8  # noqa: E402
+from startup import StartupError, ensure_token, is_responding, python_with, spawn_detached, wait_until  # noqa: E402
+from system import DATA, RUNTIME, STOP_FILE, is_root, runner_running, utf8_output  # noqa: E402
 
-URL = "http://jobhunter.localhost:3000"  # la que se abre en el navegador
-LOCAL = "http://127.0.0.1:3000"
-REGISTRO = RUNTIME / "worker.log"
-
-
-def compose(*argumentos: str) -> None:
-    entorno = dict(os.environ)
-    if hasattr(os, "getuid"):  # los archivos de data/ siguen siendo tuyos
-        entorno |= {"HOST_UID": str(os.getuid()), "HOST_GID": str(os.getgid())}
-    if subprocess.run(["docker", "compose", *argumentos], cwd=ROOT, env=entorno, check=False).returncode:
-        raise ErrorDeArranque("Docker Compose ha fallado. Comprueba que Docker esté en marcha.")
+URL = "http://jobhunter.localhost:3000"  # the one opened in the browser
+LOCAL_URL = "http://127.0.0.1:3000"
+LOG = RUNTIME / "worker.log"
 
 
-def lanzar_ejecutor(python: Path) -> None:
-    if ejecutor_en_marcha():
-        print("El ejecutor local ya estaba en marcha.")
+def compose(*arguments: str) -> None:
+    env = dict(os.environ)
+    if hasattr(os, "getuid"):  # the files in data/ stay yours
+        env |= {"HOST_UID": str(os.getuid()), "HOST_GID": str(os.getgid())}
+    if subprocess.run(["docker", "compose", *arguments], cwd=ROOT, env=env, check=False).returncode:
+        raise StartupError("Docker Compose failed. Check that Docker is running.")
+
+
+def start_runner(python: Path) -> None:
+    if runner_running():
+        print("The local runner was already running.")
         return
-    proceso = lanzar_aparte([str(python), str(ROOT / "runner" / "worker.py")], REGISTRO)
-    if not esperar(lambda: proceso.poll() is not None or ejecutor_en_marcha(), 15) or proceso.poll() is not None:
-        raise ErrorDeArranque(f"El ejecutor local no arrancó. Revisa {REGISTRO}")
+    process = spawn_detached([str(python), str(ROOT / "runner" / "worker.py")], LOG)
+    if not wait_until(lambda: process.poll() is not None or runner_running(), 15) or process.poll() is not None:
+        raise StartupError(f"The local runner did not start. Check {LOG}")
 
 
-def iniciar() -> None:
-    if es_root():
-        raise ErrorDeArranque("Utiliza tu usuario normal, sin sudo.")
+def start() -> None:
+    if is_root():
+        raise StartupError("Use your regular user, without sudo.")
     if not shutil.which("docker"):
-        raise ErrorDeArranque("Falta Docker en el sistema.")
+        raise StartupError("Docker is not installed on the system.")
     if not shutil.which("claude") and not shutil.which("codex"):
-        print("Aviso: no se encuentra ni 'claude' ni 'codex'. Necesitarás una IA externa por API.", file=sys.stderr)
+        print("Warning: neither 'claude' nor 'codex' was found. You will need an external AI through its API.", file=sys.stderr)
     DATA.mkdir(exist_ok=True)
-    preparar_token()
-    python = python_con(ROOT / "runner" / "requirements.txt")
+    ensure_token()
+    python = python_with(ROOT / "runner" / "requirements.txt")
     compose("up", "--build", "--detach")
-    print("Esperando al backend…")
-    if not esperar(lambda: responde(LOCAL), 60):
-        raise ErrorDeArranque("El backend no responde. Revisa: docker compose logs")
-    lanzar_ejecutor(python)
-    print(f"\nJob Hunter disponible en {URL}")
+    print("Waiting for the backend…")
+    if not wait_until(lambda: is_responding(LOCAL_URL), 60):
+        raise StartupError("The backend does not respond. Check: docker compose logs")
+    start_runner(python)
+    print(f"\nJob Hunter available at {URL}")
 
 
-def detener() -> None:
-    if ejecutor_en_marcha():
-        PARADA.touch()
-        if not esperar(lambda: not ejecutor_en_marcha(), 45):
-            raise ErrorDeArranque(f"El ejecutor local no se detiene. Revisa {REGISTRO}")
+def stop() -> None:
+    if runner_running():
+        STOP_FILE.touch()
+        if not wait_until(lambda: not runner_running(), 45):
+            raise StartupError(f"The local runner does not stop. Check {LOG}")
     compose("down")
-    print("Job Hunter detenido.")
+    print("Job Hunter stopped.")
 
 
 if __name__ == "__main__":
-    salida_utf8()
-    ordenes = {"iniciar": iniciar, "detener": detener}
-    if len(sys.argv) != 2 or sys.argv[1] not in ordenes:
+    utf8_output()
+    commands = {"start": start, "stop": stop}
+    if len(sys.argv) != 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     try:
-        ordenes[sys.argv[1]]()
-    except ErrorDeArranque as exc:
+        commands[sys.argv[1]]()
+    except StartupError as exc:
         sys.exit(f"ERROR: {exc}")

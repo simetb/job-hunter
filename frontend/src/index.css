@@ -2,19 +2,19 @@
 
 @theme {
   --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
-  --color-fondo: #15171b;
+  --color-background: #15171b;
   --color-panel: #1b1e23;
-  --color-campo: #22262c;
-  --color-linea: #30353d;
-  --color-texto: #eceae6;
-  --color-tenue: #a0a5ad;
-  --color-acento: #f0a36b;
-  --color-fallo: #f08a80;
+  --color-field: #22262c;
+  --color-line: #30353d;
+  --color-foreground: #eceae6;
+  --color-muted: #a0a5ad;
+  --color-accent: #f0a36b;
+  --color-danger: #f08a80;
 }
 
 @layer base {
   body {
-    @apply bg-fondo text-texto font-sans antialiased;
+    @apply bg-background text-foreground font-sans antialiased;
   }
   button,
   [type='checkbox'],
@@ -27,40 +27,40 @@
     cursor: not-allowed;
   }
   :focus-visible {
-    outline: 2px solid var(--color-acento);
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
   input {
-    accent-color: var(--color-acento);
+    accent-color: var(--color-accent);
   }
 }
 
-@utility campo {
-  @apply bg-campo border-linea w-full rounded-md border px-3 py-2 text-sm;
+@utility field {
+  @apply bg-field border-line w-full rounded-md border px-3 py-2 text-sm;
 }
 
-@utility etiqueta {
+@utility label {
   @apply mb-1.5 block text-sm font-medium;
 }
 
-@utility boton {
-  @apply border-linea hover:border-tenue rounded-md border px-3 py-1.5 text-sm font-medium disabled:pointer-events-none disabled:opacity-50;
+@utility button {
+  @apply border-line hover:border-muted rounded-md border px-3 py-1.5 text-sm font-medium disabled:pointer-events-none disabled:opacity-50;
 }
 
-@utility boton-acento {
-  @apply border-acento text-acento hover:border-acento hover:bg-acento hover:text-fondo;
+@utility button-accent {
+  @apply border-accent text-accent hover:border-accent hover:bg-accent hover:text-background;
 }
 
-/* Flecha del flujograma que lleva al paso en curso. */
-.flujo-activo {
+/* Flowchart arrow leading to the step in progress. */
+.flow-active {
   stroke-dasharray: 4 5;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .flujo-activo {
-    animation: flujo 0.6s linear infinite;
+  .flow-active {
+    animation: flow 0.6s linear infinite;
   }
 }
-@keyframes flujo {
+@keyframes flow {
   to {
     stroke-dashoffset: -9;
   }

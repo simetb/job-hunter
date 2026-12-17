@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "summary",
+    "portals"
+  ],
+  "properties": {
+    "summary": {
+      "type": "string"
+    },
+    "portals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "domain",
+          "country",
+          "specialized",
+          "reason",
+          "access"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string",
+            "description": "Only the domain, such as infojobs.net"
+          },
+          "country": {
+            "type": "string"
+          },
+          "specialized": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "open",
+              "limited",
+              "unchecked"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,12 +1,11 @@
-
 ---
 
-## Herramientas de esta ejecución
+## Tools of this run
 
-Solo dispones de `abrir_pagina`, que devuelve el texto y los enlaces de una página. Lo que se diga antes sobre otras herramientas se sustituye por esto:
+You only have `open_page`, which returns the text and links of a page. What was said before about other tools is replaced by this:
 
-- No hay ningún buscador. Para encontrar ofertas, abre la página de búsqueda del propio portal con el puesto y la ubicación en la dirección; en LinkedIn, `https://www.linkedin.com/jobs/search?keywords=…&location=…`, con el país en inglés (`Spain`, no `España`). Comprueba en el título del listado que corresponde a la ubicación pedida; si no, corrige la dirección. Si no conoces la de un portal, abre su portada y sigue sus enlaces.
-- La herramienta `esperar` no existe: ante un límite de peticiones (429), `abrir_pagina` espera y reintenta por su cuenta.
-- Utiliza solo enlaces que aparezcan en las páginas que hayas abierto. Las ofertas con un enlace que no estuviera en ellas se descartan.
-- Puedes abrir un máximo de 40 páginas.
-- No anuncies lo que vas a hacer sin hacerlo: un mensaje sin llamadas a la herramienta se toma como la respuesta final.
+- There is no search engine. To find offers, open the portal's own search page with the job title and the location in the address; on LinkedIn, `https://www.linkedin.com/jobs/search?keywords=…&location=…`, with the country in English (`Spain`, not `España`). Check in the listing title that it matches the requested location; if not, correct the address. If you do not know a portal's address, open its home page and follow its links.
+- The `wait` tool does not exist: on a rate limit (429), `open_page` waits and retries on its own.
+- Use only links that appear on pages you have opened. Offers with a link that was not on them are discarded.
+- You may open at most 40 pages.
+- Do not announce what you are going to do without doing it: a message with no tool calls is taken as the final answer.

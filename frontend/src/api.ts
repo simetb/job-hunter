@@ -1,117 +1,121 @@
 import type {
   Cv,
-  Empresa,
-  IaExterna,
-  EstadoBusqueda,
-  EstadoManual,
-  NuevaTarea,
-  OpcionesLote,
-  ParejaCv,
-  Plantilla,
+  Company,
+  ExternalAi,
+  SearchState,
+  ManualStatus,
+  NewTask,
+  BatchOptions,
+  JobCvPair,
+  Template,
   Portal,
   Preferences,
-  Propuesta,
-  Proveedor,
-  Resultados,
-  Tarea,
+  Application,
+  Language,
+  Provider,
+  Results,
+  Task,
 } from './types'
+import { t, translateServer } from './i18n'
 
-async function pedir<T>(ruta: string, opciones?: RequestInit): Promise<T> {
-  let respuesta: Response
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  let answer: Response
   try {
-    respuesta = await fetch(`/api/${ruta}`, opciones)
+    answer = await fetch(`/api/${path}`, options)
   } catch {
-    throw new Error('No hay conexión con el backend. Comprueba que la aplicación está arrancada.')
+    throw new Error(t('api.noBackend'))
   }
-  const cuerpo = await respuesta.json().catch(() => null)
-  if (respuesta.ok) return cuerpo as T
+  const body = await answer.json().catch(() => null)
+  if (answer.ok) return body as T
 
-  const detalle = cuerpo?.detail
-  if (typeof detalle === 'string') throw new Error(detalle)
-  if (Array.isArray(detalle)) {
-    // Errores de validación de FastAPI
+  const detail = body?.detail
+  if (typeof detail === 'string') throw new Error(detail)
+  if (Array.isArray(detail)) {
+    // FastAPI validation errors
     throw new Error(
-      detalle
+      detail
         .map((e) => {
-          const campo = e.loc.slice(1).join('.')
-          const motivo = e.msg.replace(/^Value error, /, '')
-          return campo === 'url' ? `El enlace ${motivo}.` : `${campo}: ${motivo}`
+          const field = e.loc.slice(1).join('.')
+          const reason = translateServer(e.msg.replace(/^Value error, /, ''))
+          return field === 'url' ? t('api.invalidLink', { reason }) : `${field}: ${reason}`
         })
         .join('; '),
     )
   }
-  throw new Error(`El backend respondió con un error ${respuesta.status}.`)
+  throw new Error(t('api.backendError', { status: answer.status }))
 }
 
-const json = (method: string, datos: unknown): RequestInit => ({
+const json = (method: string, data: unknown): RequestInit => ({
   method,
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(datos),
+  body: JSON.stringify(data),
 })
 
-const pdf = (method: string, archivo: File): RequestInit => ({
+const pdf = (method: string, file: File): RequestInit => ({
   method,
-  headers: { 'Content-Type': 'application/pdf', 'X-Nombre': encodeURIComponent(archivo.name.slice(-120)) },
-  body: archivo,
+  headers: { 'Content-Type': 'application/pdf', 'X-File-Name': encodeURIComponent(file.name.slice(-120)) },
+  body: file,
 })
 
 export const api = {
-  abrirEnlace: (url: string) => pedir<null>('installation/open-link', json('POST', { url })),
-  instalacion: () => pedir<{ importar: boolean }>('installation'),
-  importar: (carpeta: string) => pedir<null>('installation/import', json('POST', { carpeta })),
-  navegador: () => pedir<{ id: string; nombre: string } | null>('browser'),
-  olvidarNavegador: () => pedir<null>('browser', { method: 'DELETE' }),
-  preferencias: () => pedir<Preferences>('preferences'),
-  guardarPreferencias: (prefs: Preferences) => pedir<Preferences>('preferences', json('PUT', prefs)),
-  guardarPortales: (portales: Portal[]) => pedir<Preferences>('preferences/portales', json('PUT', { portales })),
-  guardarEmpresas: (empresas: Empresa[]) => pedir<Preferences>('preferences/empresas', json('PUT', { empresas })),
-  guardarProveedor: (proveedor: Proveedor) =>
-    pedir<Preferences>('preferences/proveedor', json('PUT', { proveedor })),
-  iaExterna: () => pedir<IaExterna | null>('external-ai'),
-  /** Con `clave` nula se conserva la guardada, si la dirección no cambia. */
-  guardarIaExterna: (datos: { direccion: string; modelo: string; clave: string | null }) =>
-    pedir<IaExterna>('external-ai', json('PUT', datos)),
-  quitarIaExterna: () => pedir<null>('external-ai', { method: 'DELETE' }),
-  cvs: () => pedir<Cv[]>('cvs'),
-  subirCv: (archivo: File) => pedir<Cv[]>('cvs', pdf('POST', archivo)),
-  plantilla: () => pedir<Plantilla | null>('template'),
-  subirPlantilla: (archivo: File) => pedir<Plantilla | null>('template', pdf('PUT', archivo)),
-  quitarPlantilla: () => pedir<null>('template', { method: 'DELETE' }),
-  hacerPrincipal: (id: string) => pedir<Cv[]>(`cvs/${id}/principal`, { method: 'PUT' }),
-  quitarCv: (id: string) => pedir<Cv[]>(`cvs/${id}`, { method: 'DELETE' }),
-  perfil: () => pedir<{ contenido: string }>('profile').then((r) => r.contenido),
-  guardarPerfil: (contenido: string) =>
-    pedir<{ contenido: string }>('profile', json('PUT', { contenido })).then((r) => r.contenido),
-  guardarEntrevista: () =>
-    pedir<{ contenido: string }>('profile/interview/save', { method: 'POST' }).then((r) => r.contenido),
-  descartarEntrevista: () => pedir<Tarea[]>('profile/interview', { method: 'DELETE' }),
-  guardarBorrador: () =>
-    pedir<{ contenido: string }>('profile/draft/save', { method: 'POST' }).then((r) => r.contenido),
-  descartarBorrador: () => pedir<Tarea[]>('profile/draft', { method: 'DELETE' }),
-  tareas: () => pedir<Tarea[]>('tasks'),
-  crearTarea: (tarea: NuevaTarea) => pedir<Tarea[]>('tasks', json('POST', tarea)),
-  mejorar: (ofertas: string[], aplicar: boolean, aprobar: boolean) =>
-    pedir<Tarea[]>('improvements', json('POST', { ofertas, aplicar, aprobar })),
-  terminarMejora: (ofertas: string[]) =>
-    pedir<{ perfil: string; tareas: Tarea[]; propuestas: Propuesta[] }>('improvements/save', json('POST', { ofertas })),
-  descartarMejora: () => pedir<Tarea[]>('improvements', { method: 'DELETE' }),
-  quitarEvaluacion: (oferta: string) => pedir<Tarea[]>(`evaluations/${oferta}`, { method: 'DELETE' }),
-  estado: () => pedir<EstadoBusqueda>('search'),
-  buscar: () => pedir<EstadoBusqueda>('search', { method: 'POST' }),
-  propuestas: () => pedir<Propuesta[]>('applications'),
-  prepararPropuesta: (oferta_id: string, cv_id: string) =>
-    pedir<Propuesta[]>('applications', json('POST', { oferta_id, cv_id })),
-  prepararVarias: (candidaturas: ParejaCv[], opciones: OpcionesLote) =>
-    pedir<Propuesta[]>('applications/batch', json('POST', { candidaturas, ...opciones })),
-  aprobarCv: (candidaturas: ParejaCv[]) =>
-    pedir<Propuesta[]>('applications/approve', json('POST', { candidaturas })),
-  quitarDeLaCola: (id: string) => pedir<Propuesta[]>(`applications/${id}`, { method: 'DELETE' }),
-  cambiarPropuesta: (id: string, estado: EstadoManual) =>
-    pedir<Propuesta[]>(`applications/${id}`, json('PATCH', { estado })),
-  resultados: () => pedir<Resultados>('results'),
+  openLink: (url: string) => request<null>('installation/open-link', json('POST', { url })),
+  installation: () => request<{ can_import: boolean }>('installation'),
+  importData: (folder: string) => request<null>('installation/import', json('POST', { folder })),
+  browser: () => request<{ id: string; name: string } | null>('browser'),
+  forgetBrowser: () => request<null>('browser', { method: 'DELETE' }),
+  preferences: () => request<Preferences>('preferences'),
+  savePreferences: (prefs: Preferences) => request<Preferences>('preferences', json('PUT', prefs)),
+  savePortals: (portals: Portal[]) => request<Preferences>('preferences/portals', json('PUT', { portals })),
+  saveCompanies: (companies: Company[]) => request<Preferences>('preferences/companies', json('PUT', { companies })),
+  saveProvider: (provider: Provider) =>
+    request<Preferences>('preferences/provider', json('PUT', { provider })),
+  saveLanguage: (language: Language) => request<Preferences>('preferences/language', json('PUT', { language })),
+  externalAi: () => request<ExternalAi | null>('external-ai'),
+  /** With a null `api_key` the saved one is kept, as long as the address does not change. */
+  saveExternalAi: (data: { base_url: string; model: string; api_key: string | null }) =>
+    request<ExternalAi>('external-ai', json('PUT', data)),
+  removeExternalAi: () => request<null>('external-ai', { method: 'DELETE' }),
+  cvs: () => request<Cv[]>('cvs'),
+  uploadCv: (file: File) => request<Cv[]>('cvs', pdf('POST', file)),
+  template: () => request<Template | null>('template'),
+  uploadTemplate: (file: File) => request<Template | null>('template', pdf('PUT', file)),
+  removeTemplate: () => request<null>('template', { method: 'DELETE' }),
+  makePrimary: (id: string) => request<Cv[]>(`cvs/${id}/primary`, { method: 'PUT' }),
+  removeCv: (id: string) => request<Cv[]>(`cvs/${id}`, { method: 'DELETE' }),
+  profile: () => request<{ content: string }>('profile').then((r) => r.content),
+  saveProfile: (content: string) =>
+    request<{ content: string }>('profile', json('PUT', { content })).then((r) => r.content),
+  saveInterview: () =>
+    request<{ content: string }>('profile/interview/save', { method: 'POST' }).then((r) => r.content),
+  discardInterview: () => request<Task[]>('profile/interview', { method: 'DELETE' }),
+  saveDraft: () =>
+    request<{ content: string }>('profile/draft/save', { method: 'POST' }).then((r) => r.content),
+  discardDraft: () => request<Task[]>('profile/draft', { method: 'DELETE' }),
+  tasks: () => request<Task[]>('tasks'),
+  createTask: (task: NewTask) => request<Task[]>('tasks', json('POST', task)),
+  improve: (jobIds: string[], apply: boolean, requireApproval: boolean) =>
+    request<Task[]>('improvements', json('POST', { job_ids: jobIds, apply, require_approval: requireApproval })),
+  finishImprovement: (jobIds: string[]) =>
+    request<{ profile: string; tasks: Task[]; applications: Application[] }>('improvements/save', json('POST', { job_ids: jobIds })),
+  discardImprovement: () => request<Task[]>('improvements', { method: 'DELETE' }),
+  removeEvaluation: (job: string) => request<Task[]>(`evaluations/${job}`, { method: 'DELETE' }),
+  searchState: () => request<SearchState>('search'),
+  startSearch: () => request<SearchState>('search', { method: 'POST' }),
+  applications: () => request<Application[]>('applications'),
+  prepareApplication: (jobId: string, cv_id: string) =>
+    request<Application[]>('applications', json('POST', { job_id: jobId, cv_id })),
+  prepareApplications: (applications: JobCvPair[], options: BatchOptions) =>
+    request<Application[]>('applications/batch', json('POST', { applications, ...options })),
+  approveCvs: (applications: JobCvPair[]) =>
+    request<Application[]>('applications/approve', json('POST', { applications })),
+  removeFromQueue: (id: string) => request<Application[]>(`applications/${id}`, { method: 'DELETE' }),
+  setApplicationStatus: (id: string, status: ManualStatus) =>
+    request<Application[]>(`applications/${id}`, json('PATCH', { status })),
+  results: () => request<Results>('results'),
 }
 
-export const URL_PLANTILLA = '/api/template/pdf'
-export const urlCv = (id: string) => `/api/cvs/${id}/pdf`
+export const TEMPLATE_URL = '/api/template/pdf'
+export const cvUrl = (id: string) => `/api/cvs/${id}/pdf`
 
-export const mensaje = (error: unknown) => (error instanceof Error ? error.message : String(error))
+/** Message for display. Backend and runner messages are English, so they go through the catalog. */
+export const errorMessage = (error: unknown) => translateServer(error instanceof Error ? error.message : String(error))

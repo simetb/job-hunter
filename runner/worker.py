@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Ejecutor local: consulta al backend y lanza `agente.py` para cada trabajo.
+"""Local runner: polls the backend and launches `agent.py` for each work item.
 
-Se ejecuta con el usuario normal del anfitrión.
+It runs as the host's regular user.
 """
 
 import json
@@ -16,214 +16,224 @@ import time
 import urllib.error
 import urllib.request
 
-from sistema import CANDADO, PARADA, ROOT, RUNTIME, bloquear, es_root, grupo_propio, matar_arbol, salida_utf8
+from system import (
+    ROOT,
+    RUNTIME,
+    STOP_FILE,
+    WORKER_LOCK,
+    is_root,
+    kill_tree,
+    own_process_group,
+    try_lock,
+    utf8_output,
+)
 
-AGENTE = [sys.executable, str(ROOT / "runner" / "agente.py")]
+AGENT_CMD = [sys.executable, str(ROOT / "runner" / "agent.py")]
 API = os.environ.get("JOB_HUNTER_API", "http://127.0.0.1:3000/api/runner")
 TIMEOUT_S = int(os.environ.get("JOB_HUNTER_TIMEOUT", "1800"))
-PROVEEDORES = ("claude", "codex", "api")
-INTERVALO_S = 2
-MARCA_FILTRANDO = "FASE: FILTRANDO"
-MARCA_RESULTADO = "RESULTADO: "
+PROVIDERS = ("claude", "codex", "api")
+INTERVAL_S = 2
+FILTERING_MARKER = "PHASE: FILTERING"
+RESULT_MARKER = "RESULT: "
 
 
-class Cancelada(Exception):
-    """El backend ya no considera activo el trabajo."""
+class Cancelled(Exception):
+    """The backend no longer considers the work active."""
 
 
-class Detenido(Exception):
-    """Se ha pedido parar el ejecutor."""
+class Stopped(Exception):
+    """The runner was asked to stop."""
 
 
-def detener(*_: object) -> None:
+def stop(*_: object) -> None:
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    raise Detenido
+    raise Stopped
 
 
-def log(mensaje: str) -> None:
-    print(time.strftime("%Y-%m-%d %H:%M:%S"), mensaje, flush=True)
+def log(message: str) -> None:
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), message, flush=True)
 
 
 class Backend:
     def __init__(self, token: str) -> None:
         self._token = token
 
-    def post(self, ruta: str, datos: dict | None = None) -> dict:
-        peticion = urllib.request.Request(
-            f"{API}/{ruta}",
-            data=json.dumps(datos or {}).encode(),
+    def post(self, path: str, data: dict | None = None) -> dict:
+        request = urllib.request.Request(
+            f"{API}/{path}",
+            data=json.dumps(data or {}).encode(),
             headers={"Content-Type": "application/json", "Authorization": f"Bearer {self._token}"},
         )
         try:
-            with urllib.request.urlopen(peticion, timeout=10) as respuesta:
-                return json.loads(respuesta.read() or b"{}")
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return json.loads(response.read() or b"{}")
         except urllib.error.HTTPError as exc:
             if exc.code == 409:
-                raise Cancelada from exc
+                raise Cancelled from exc
             raise
 
-    def finalizar(
-        self, run_id: str, error: str | None, resultado: dict | None = None, intentos: int = 15
+    def finish(
+        self, run_id: str, error: str | None, result: dict | None = None, attempts: int = 15
     ) -> None:
-        for _ in range(intentos):
+        for _ in range(attempts):
             try:
-                self.post("finish", {"id": run_id, "error": error, "resultado": resultado})
+                self.post("finish", {"id": run_id, "error": error, "result": result})
                 return
-            except Cancelada:
+            except Cancelled:
                 return
             except OSError as exc:
-                log(f"No se pudo comunicar el final: {exc}")
-                time.sleep(INTERVALO_S)
+                log(f"Could not report the end: {exc}")
+                time.sleep(INTERVAL_S)
 
 
-def leer_salida(proceso: subprocess.Popen, lineas: queue.Queue) -> None:
-    for linea in proceso.stdout:  # type: ignore[union-attr]
-        linea = linea.rstrip("\n")
-        # El resultado va completo; el resto son líneas de registro.
-        lineas.put(linea if linea.startswith(MARCA_RESULTADO) else linea[:4000])
+def read_output(process: subprocess.Popen, lines: queue.Queue) -> None:
+    for line in process.stdout:  # type: ignore[union-attr]
+        line = line.rstrip("\n")
+        # The result goes whole; the rest are log lines.
+        lines.put(line if line.startswith(RESULT_MARKER) else line[:4000])
 
 
-def vaciar(lineas: queue.Queue, maximo: int = 200) -> list[str]:
-    lote: list[str] = []
-    while len(lote) < maximo:
+def drain(lines: queue.Queue, limit: int = 200) -> list[str]:
+    batch: list[str] = []
+    while len(batch) < limit:
         try:
-            lote.append(lineas.get_nowait())
+            batch.append(lines.get_nowait())
         except queue.Empty:
             break
-    return lote
+    return batch
 
 
-def comprobar_parada() -> None:
-    if PARADA.exists():
-        raise Detenido
+def check_stop() -> None:
+    if STOP_FILE.exists():
+        raise Stopped
 
 
-def orden(trabajo: dict) -> list[str]:
-    """Traduce un trabajo a una de las órdenes permitidas."""
-    modelo = trabajo["modelo"]
-    if not re.fullmatch(r"([A-Za-z0-9@][A-Za-z0-9._:/@\[\]-]{0,119})?", modelo):
-        raise ValueError("Modelo no admitido")
-    if trabajo["tipo"] == "busqueda" and trabajo["proveedor"] in PROVEEDORES:
-        return [*AGENTE, "buscar", trabajo["proveedor"], modelo]
-    if trabajo["tipo"] == "candidatura" and re.fullmatch(r"[0-9]{6,20}|[0-9a-f]{16}", trabajo["id"]):
-        return [*AGENTE, "candidatura", trabajo["id"], modelo]
+def command(work: dict) -> list[str]:
+    """Translate a work item into one of the allowed commands."""
+    model = work["model"]
+    if not re.fullmatch(r"([A-Za-z0-9@][A-Za-z0-9._:/@\[\]-]{0,119})?", model):
+        raise ValueError("Unsupported model")
+    if work["type"] == "search" and work["provider"] in PROVIDERS:
+        return [*AGENT_CMD, "search", work["provider"], model]
+    if work["type"] == "application" and re.fullmatch(r"[0-9]{6,20}|[0-9a-f]{16}", work["id"]):
+        return [*AGENT_CMD, "apply", work["id"], model]
     if (
-        trabajo["tipo"] == "tarea"
-        and trabajo["proveedor"] in PROVEEDORES
-        and re.fullmatch(r"[0-9a-f]{32}", trabajo["id"])
+        work["type"] == "task"
+        and work["provider"] in PROVIDERS
+        and re.fullmatch(r"[0-9a-f]{32}", work["id"])
     ):
-        return [*AGENTE, "tarea", trabajo["proveedor"], trabajo["id"], modelo]
-    raise ValueError("Trabajo no admitido")
+        return [*AGENT_CMD, "task", work["provider"], work["id"], model]
+    raise ValueError("Unsupported work item")
 
 
-def ejecutar(backend: Backend, trabajo: dict) -> tuple[str | None, dict | None]:
-    """Ejecuta el trabajo. Devuelve el error, o None, y el resultado que informa el agente."""
-    run_id = trabajo["id"]
-    proceso = subprocess.Popen(
-        orden(trabajo),
+def execute(backend: Backend, work: dict) -> tuple[str | None, dict | None]:
+    """Run the work item. Return the error, or None, and the result the agent reports."""
+    run_id = work["id"]
+    process = subprocess.Popen(
+        command(work),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
         encoding="utf-8",
         errors="replace",
-        **grupo_propio(),
+        **own_process_group(),
     )
-    lineas: queue.Queue = queue.Queue()
-    lector = threading.Thread(target=leer_salida, args=(proceso, lineas), daemon=True)
-    lector.start()
-    limite = time.monotonic() + TIMEOUT_S
-    pendientes: list[str] = []
+    lines: queue.Queue = queue.Queue()
+    reader = threading.Thread(target=read_output, args=(process, lines), daemon=True)
+    reader.start()
+    deadline = time.monotonic() + TIMEOUT_S
+    pending: list[str] = []
     error: str | None = None
-    resultado: dict | None = None
+    result: dict | None = None
 
     try:
         while True:
-            terminado = not lector.is_alive()
-            for linea in vaciar(lineas):
-                if linea.startswith(MARCA_RESULTADO):
-                    resultado = json.loads(linea.removeprefix(MARCA_RESULTADO))
+            finished = not reader.is_alive()
+            for line in drain(lines):
+                if line.startswith(RESULT_MARKER):
+                    result = json.loads(line.removeprefix(RESULT_MARKER))
                     continue
-                if linea.startswith("ERROR: "):
-                    error = linea.removeprefix("ERROR: ")
-                pendientes.append(linea)
-            filtrando = any(MARCA_FILTRANDO in linea for linea in pendientes)
+                if line.startswith("ERROR: "):
+                    error = line.removeprefix("ERROR: ")
+                pending.append(line)
+            filtering = any(FILTERING_MARKER in line for line in pending)
             try:
-                # Sin líneas nuevas sirve de latido.
+                # With no new lines it works as a heartbeat.
                 backend.post(
                     "events",
-                    {"id": run_id, "lineas": pendientes[:500], "filtrando": filtrando},
+                    {"id": run_id, "lines": pending[:500], "filtering": filtering},
                 )
-                pendientes = pendientes[500:]
+                pending = pending[500:]
             except OSError as exc:
-                log(f"Backend no disponible: {exc}")
-            if terminado and lineas.empty() and not pendientes:
+                log(f"Backend unavailable: {exc}")
+            if finished and lines.empty() and not pending:
                 break
-            if time.monotonic() > limite:
-                return f"Se superó el límite de {TIMEOUT_S // 60} minutos.", None
-            comprobar_parada()
+            if time.monotonic() > deadline:
+                return f"The {TIMEOUT_S // 60}-minute limit was exceeded.", None
+            check_stop()
             time.sleep(1)
-        codigo = proceso.wait()
+        code = process.wait()
     finally:
-        matar_arbol(proceso)
+        kill_tree(process)
 
-    if codigo != 0:
-        return error or f"El agente terminó con código {codigo}.", None
-    return None, resultado
+    if code != 0:
+        return error or f"The agent exited with code {code}.", None
+    return None, result
 
 
-def vigilar_padre() -> None:
-    """La entrada se cierra cuando desaparece el programa que lanzó el ejecutor, aunque sea de golpe."""
-    os.read(0, 1)  # sin el búfer de sys.stdin, que bloquearía la salida de Python
-    PARADA.touch()
+def watch_parent() -> None:
+    """Input closes when the program that launched the runner disappears, even abruptly."""
+    os.read(0, 1)  # bypasses the sys.stdin buffer, which would block Python's exit
+    STOP_FILE.touch()
 
 
 def main() -> int:
-    salida_utf8()
-    if es_root():
-        print("El ejecutor no debe iniciarse como root.", file=sys.stderr)
+    utf8_output()
+    if is_root():
+        print("The runner must not be started as root.", file=sys.stderr)
         return 1
-    with open(CANDADO, "a") as candado:
-        if not bloquear(candado):
-            print("Ya hay un ejecutor en marcha.", file=sys.stderr)
+    with open(WORKER_LOCK, "a") as lock:
+        if not try_lock(lock):
+            print("A runner is already running.", file=sys.stderr)
             return 1
-        PARADA.unlink(missing_ok=True)
-        if "--con-padre" in sys.argv:
-            threading.Thread(target=vigilar_padre, daemon=True).start()
+        STOP_FILE.unlink(missing_ok=True)
+        if "--with-parent" in sys.argv:
+            threading.Thread(target=watch_parent, daemon=True).start()
 
         backend = Backend((RUNTIME / "runner-token").read_text("utf-8").strip())
-        signal.signal(signal.SIGTERM, detener)
-        signal.signal(signal.SIGINT, detener)
-        log("Ejecutor iniciado")
+        signal.signal(signal.SIGTERM, stop)
+        signal.signal(signal.SIGINT, stop)
+        log("Runner started")
         run_id: str | None = None
         try:
             while True:
                 run_id = None
                 try:
-                    trabajo = backend.post("claim").get("trabajo")
+                    work = backend.post("claim").get("work")
                 except (OSError, ValueError) as exc:
-                    log(f"Backend no disponible: {exc}")
-                    trabajo = None
-                if trabajo:
-                    run_id = trabajo["id"]
-                    resultado = None
-                    log(f"Trabajo {trabajo['tipo']} {run_id}")
+                    log(f"Backend unavailable: {exc}")
+                    work = None
+                if work:
+                    run_id = work["id"]
+                    result = None
+                    log(f"Work {work['type']} {run_id}")
                     try:
-                        error, resultado = ejecutar(backend, trabajo)
-                    except Cancelada:
-                        log("Trabajo cancelado por el backend")
+                        error, result = execute(backend, work)
+                    except Cancelled:
+                        log("Work cancelled by the backend")
                         continue
                     except (OSError, ValueError) as exc:
-                        error = f"No se pudo ejecutar el trabajo: {exc}"
-                    log(f"Trabajo terminado: {error or 'correcto'}")
-                    backend.finalizar(run_id, error, resultado)
-                comprobar_parada()
-                time.sleep(INTERVALO_S)
-        except Detenido:
+                        error = f"Could not run the work item: {exc}"
+                    log(f"Work finished: {error or 'success'}")
+                    backend.finish(run_id, error, result)
+                check_stop()
+                time.sleep(INTERVAL_S)
+        except Stopped:
             if run_id:
-                backend.finalizar(run_id, "El ejecutor local se detuvo.", intentos=1)
-            PARADA.unlink(missing_ok=True)
-            log("Ejecutor detenido")
+                backend.finish(run_id, "The local runner was stopped.", attempts=1)
+            STOP_FILE.unlink(missing_ok=True)
+            log("Runner stopped")
     return 0
 
 

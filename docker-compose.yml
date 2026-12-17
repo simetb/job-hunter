@@ -3,7 +3,7 @@ name: job-hunter
 services:
   backend:
     build: ./backend
-    user: "${HOST_UID:-1000}:${HOST_GID:-1000}" # los archivos de data/ siguen siendo tuyos
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}" # the files in data/ stay yours
     environment:
       TZ: ${TZ:-Europe/Madrid}
     volumes:

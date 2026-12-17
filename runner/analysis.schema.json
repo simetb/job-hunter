@@ -1,0 +1,98 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "full_posting",
+    "summary",
+    "cvs",
+    "profile_match",
+    "requirements"
+  ],
+  "properties": {
+    "full_posting": {
+      "type": "boolean"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "cvs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cv_id",
+          "match",
+          "reason"
+        ],
+        "properties": {
+          "cv_id": {
+            "type": "string"
+          },
+          "match": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "profile_match": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requirement",
+          "mandatory",
+          "status",
+          "detail",
+          "impact",
+          "improvement"
+        ],
+        "properties": {
+          "requirement": {
+            "type": "string"
+          },
+          "mandatory": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "met",
+              "in_profile",
+              "partial",
+              "missing"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "impact": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "improvement": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

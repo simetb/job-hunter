@@ -1,251 +1,257 @@
-<img src="marca/job_hunter_logo.png" alt="Job Hunter" width="420">
+<img src="brand/job_hunter_logo.png" alt="Job Hunter" width="420">
 
 # Job Hunter
 
-PoC que busca empleo en LinkedIn y en los portales que elijas con la IA que elijas (Claude Code, Codex o una externa por API) y muestra las ofertas en una web local.
+A proof of concept that searches for jobs on LinkedIn and on the portals you choose, with the AI you choose (Claude Code, Codex or an external one through its API), and shows the jobs in a local web app.
 
-## Instalar
+## Language
 
-| Sistema | Archivo | Cómo |
+The code, documentation and AI prompts are in English. The user interface is available in English (the default) and Spanish. Change it in the settings; the choice is saved in `data/preferences.json` (`language`: `en` or `es`).
+
+## Install
+
+| System | File | How |
 |---|---|---|
-| Windows 10 y 11 | `JobHunter-<versión>-instalar.exe` | Doble clic. No pide permisos de administrador |
-| Debian 12 o posterior, Ubuntu 22.04 o posterior | `job-hunter_<versión>_all.deb` | `sudo apt install ./job-hunter_<versión>_all.deb` |
-| Arch y derivadas | `job-hunter-<versión>-1-any.pkg.tar.zst` | `sudo pacman -U job-hunter-<versión>-1-any.pkg.tar.zst` |
-| Otros | Código | Con Docker, o sin él como se explica abajo |
+| Windows 10 and 11 | `JobHunter-<version>-setup.exe` | Double-click. It does not ask for administrator permissions |
+| Debian 12 or later, Ubuntu 22.04 or later | `job-hunter_<version>_all.deb` | `sudo apt install ./job-hunter_<version>_all.deb` |
+| Arch and derivatives | `job-hunter-<version>-1-any.pkg.tar.zst` | `sudo pacman -U job-hunter-<version>-1-any.pkg.tar.zst` |
+| Others | Code | With Docker, or without it as explained below |
 
-Crean en el menú «Job Hunter», que lo abre en su propia ventana, y «Cerrar Job Hunter». Al cerrar la ventana también se cierra el programa; si hay trabajos en curso, cuando terminen.
+They add "Job Hunter" to the menu, which opens it in its own window, and "Close Job Hunter". Closing the window also closes the program; if work is in progress, it closes when the work finishes.
 
-La ventana utiliza el motor de Chrome, Edge, Chromium o Brave, con un perfil aparte; las ofertas se abren en tu navegador habitual. Si no hay ninguno, por ejemplo si solo tienes Firefox, se abre como una web. `job-hunter abrir --navegador` la abre siempre así, y `JOB_HUNTER_NAVEGADOR` indica qué programa utilizar.
+The window uses the engine of Chrome, Edge, Chromium or Brave, with a separate profile; jobs open in your usual browser. If none is available, for example if you only have Firefox, it opens as a web page. `job-hunter open --browser` always opens it that way, and `JOB_HUNTER_BROWSER` sets which program to use.
 
-- **Windows.** El instalador no está firmado: SmartScreen puede avisar de que la aplicación no es conocida («Más información» → «Ejecutar de todas formas»). Incluye Python y Pango.
-- **Linux.** El primer arranque necesita internet y puede tardar unos minutos: instala las dependencias de Python en tu carpeta de datos. También se abre y se cierra con `job-hunter abrir` y `job-hunter cerrar`.
-- **Actualizar.** Instala la versión nueva encima. Si hay trabajos en marcha en Linux, la anterior sigue abierta hasta que terminen y vuelvas a abrirlo; en Windows, el instalador la cierra.
-- **Desinstalar.** Como cualquier otro programa. Tus datos se conservan en la carpeta que se indica más abajo.
+- **Windows.** The installer is not signed: SmartScreen may warn that the app is not recognized ("More info" → "Run anyway"). It includes Python and Pango.
+- **Linux.** The first launch needs internet and can take a few minutes: it installs the Python dependencies in your data folder. It is also opened and closed with `job-hunter open` and `job-hunter close`.
+- **Updating.** Install the new version over the old one. If work is running on Linux, the previous version stays open until it finishes and you open the app again; on Windows, the installer closes it. Installations made before the files were renamed are updated the same way.
+- **Uninstalling.** Like any other program. Your data is kept in the folder given below.
 
-Para construir los instaladores: `python3 instaladores/construir.py`. Quedan en `instaladores/salida`. `instaladores/probar-linux.sh` prueba los de Linux en contenedores limpios de Debian 12 y 13, Ubuntu 22.04 y Arch. La versión está en `VERSION`.
+To build the installers: `python3 installers/build.py`. They end up in `installers/output`. `installers/test-linux.sh` tests the Linux ones in clean Debian 12 and 13, Ubuntu 22.04 and Arch containers. The version is in `VERSION`.
 
-## Usar el código directamente
+## Using the code directly
 
-Hay dos formas de usarlo, con las mismas funciones y en la misma dirección, http://jobhunter.localhost:3000. Es una dirección de tu propio equipo: los navegadores actuales la reconocen sin configurar nada. Si el tuyo no la abre, usa http://localhost:3000. No pueden estar abiertas a la vez.
+There are two ways to use it, with the same features and at the same address, http://jobhunter.localhost:3000. It is an address on your own machine: current browsers recognize it without any configuration. If yours does not open it, use http://localhost:3000. They cannot be open at the same time.
 
-| | Sin Docker | Con Docker |
+| | Without Docker | With Docker |
 |---|---|---|
-| Abrir | `python3 programa.py abrir` | `python3 job_hunter.py iniciar` o `./start.sh` |
-| Cerrar (interrumpe el trabajo en curso) | `python3 programa.py cerrar` | `python3 job_hunter.py detener` o `./stop.sh` |
-| Datos | Carpeta de datos del usuario (ver abajo) | `data/`, junto al código |
-| Registro | `runtime/programa.log` | `.runtime/worker.log` y `docker compose logs` |
+| Open | `python3 launcher.py open` | `python3 job_hunter.py start` or `./start.sh` |
+| Close (interrupts the work in progress) | `python3 launcher.py close` | `python3 job_hunter.py stop` or `./stop.sh` |
+| Data | The user's data folder (see below) | `data/`, next to the code |
+| Log | `runtime/launcher.log` | `.runtime/worker.log` and `docker compose logs` |
 
-### Requisitos
+### Requirements
 
-- Python 3.10 o posterior (en Debian y Ubuntu, también el paquete `python3-venv`).
-- Una IA, la que prefieras: `claude` o `codex` en el PATH, con la sesión iniciada (`claude auth login` o `codex login`), o una [externa por API](#ia-externa-por-api). Aplicar en Chrome requiere Claude Code.
-- Sin Docker: Pango, que maqueta los CV (`libpango-1.0-0`, `libpangoft2-1.0-0` y `libharfbuzz-subset0` en Debian; `pango` en Arch), y la web compilada: `cd frontend && npm ci && npm run build`.
-- Con Docker: Docker con Compose.
+- Python 3.10 or later (on Debian and Ubuntu, also the `python3-venv` package).
+- An AI, whichever you prefer: `claude` or `codex` in the PATH, logged in (`claude auth login` or `codex login`), or an [external one through its API](#external-ai-through-an-api). Applying in Chrome requires Claude Code.
+- Without Docker: Pango, which lays out the CVs (`libpango-1.0-0`, `libpangoft2-1.0-0` and `libharfbuzz-subset0` on Debian; `pango` on Arch), and the built web app: `cd frontend && npm ci && npm run build`.
+- With Docker: Docker with Compose.
 
-El primer arranque instala las dependencias de Python en un entorno propio. Comprobado en Linux y, sin Docker, en Windows 11; allí, con Chrome, solo se ha probado abrir y leer una página, no preparar una propuesta completa. En macOS no se ha probado nada.
+The first launch installs the Python dependencies in its own environment. Tested on Linux and, without Docker, on Windows 11; there, with Chrome, only opening and reading a page has been tested, not preparing a complete application. Nothing has been tested on macOS.
 
-La primera vez se abre «Primeros pasos», que comprueba los agentes de IA instalados y sus sesiones, permite añadir el CV o el perfil, o importar los datos de otra instalación (solo sin Docker), y comprueba la conexión con Chrome. Después se abre desde «Ajustes» → «Comprobar la instalación».
+The first time, "Getting started" opens: it checks the installed AI agents and their sessions, lets you add your CV or profile, or import the data of another installation (without Docker only), and checks the connection with Chrome. Afterwards it opens from "Settings" → "Check the installation".
 
-## Datos de la versión sin Docker
+## Data of the version without Docker
 
-| Sistema | Carpeta |
+| System | Folder |
 |---|---|
 | Linux | `~/.local/share/job-hunter` |
 | Windows | `%LOCALAPPDATA%\JobHunter` |
 | macOS | `~/Library/Application Support/JobHunter` |
 
-Dentro están `data/` y `runtime/`, que equivale a `.runtime/` en el resto de este documento. Para traer los datos de otra instalación, con las dos cerradas:
+Inside are `data/` and `runtime/`, which is the equivalent of `.runtime/` in the rest of this document. To bring in the data of another installation, with both closed:
 
 ```bash
-python3 programa.py importar <carpeta de la otra instalación>
+python3 launcher.py import <folder of the other installation>
 ```
 
-La otra instalación no cambia. Si ya hay datos, hace falta `--sustituir`, que conserva los anteriores en `data.anterior-<fecha>`.
+The other installation does not change. If there is already data, `--replace` is needed, which keeps the previous data in `data.previous-<date>`.
 
-`JOB_HUNTER_HOME` cambia la carpeta y `JOB_HUNTER_PUERTO`, el puerto. Las dos deben tener el mismo valor al abrir y al cerrar.
+`JOB_HUNTER_HOME` changes the folder and `JOB_HUNTER_PORT`, the port. Both must have the same value when opening and closing.
 
-## Cómo funciona
+Data written by earlier versions with Spanish file and field names is converted when the app starts and when it is imported.
+
+## How it works
 
 ```text
-Navegador ──> frontend (nginx, 127.0.0.1:3000) ──> backend (FastAPI) ──> data/*.json
+Browser ──> frontend (nginx, 127.0.0.1:3000) ──> backend (FastAPI) ──> data/*.json
                                                        ▲                     ▲
-                    runner/worker.py (anfitrión) ──────┘                     │
-                         └── agente.py ──> claude | codex ───────────────────┘
+                    runner/worker.py (host) ───────────┘                     │
+                         └── agent.py ──> claude | codex ────────────────────┘
 ```
 
-Sin Docker, `programa.py` hace de frontend y de backend en un solo proceso y mantiene en marcha `worker.py`. Si el programa desaparece, el ejecutor termina.
+Without Docker, `launcher.py` acts as frontend and backend in a single process and keeps `worker.py` running. If the program disappears, the runner ends.
 
-1. «Buscar empleo» crea una búsqueda pendiente con el proveedor guardado en `preferences.json`.
-2. `worker.py` consulta al backend cada 2 segundos, la reclama y ejecuta `agente.py buscar <proveedor> <modelo>`.
-3. `agente.py` une `prompts/agent-prompt.md`, las preferencias, el texto del CV por defecto y el perfil, llama a la CLI y guarda las ofertas en `data/results.json`.
-4. El backend valida cada oferta, vuelve a aplicar los filtros comprobables y elimina duplicados. Los descartes quedan en el registro.
+1. "Search for jobs" creates a pending search with the provider saved in `preferences.json`.
+2. `worker.py` asks the backend every 2 seconds, claims it and runs `agent.py search <provider> <model>`.
+3. `agent.py` joins `prompts/agent-prompt.md`, the preferences, the text of the default CV and the profile, calls the CLI and saves the jobs in `data/results.json`.
+4. The backend validates each job, applies the checkable filters again and removes duplicates. Discarded jobs are kept in the log.
 
-Una búsqueda fallida termina en «Error» con el mensaje real y conserva los resultados anteriores.
+A failed search ends in "Error" with the real message and keeps the previous results.
 
-| Archivo | Contenido |
+| File | Contents |
 |---|---|
-| `data/preferences.json` | Preferencias, editables en la web o a mano |
-| `data/results.json` | Ofertas de la última búsqueda correcta |
-| `data/run.json` | Estado y registro de la última búsqueda |
-| `data/applications.json` | Propuestas, su progreso y su historial |
-| `data/cvs/`, `data/cvs.json` | CV en PDF, subidos y generados, y su índice |
-| `data/plantilla.pdf`, `data/plantilla.json` | CV de referencia para el formato de los CV creados |
-| `data/profile.md` | Perfil profesional, editable en la web o a mano |
-| `data/tasks.json` | Análisis de ofertas, revisiones de CV y generaciones, con su resultado |
-| `.runtime/last-task/` | Lo mismo que `last-run/`, para la última tarea de CV |
-| `.runtime/last-apply/` | Lo mismo que `last-run/`, para la última propuesta |
-| `.runtime/last-run/` | Prompt, eventos y stderr de la última ejecución; incluye el texto del CV |
-| `.runtime/worker.log` | Registro del ejecutor |
+| `data/preferences.json` | Preferences, editable in the web app or by hand |
+| `data/results.json` | Jobs of the last successful search |
+| `data/run.json` | Status and log of the last search |
+| `data/applications.json` | Applications, their progress and their history |
+| `data/cvs/`, `data/cvs.json` | CVs as PDF, uploaded and generated, and their index |
+| `data/template.pdf`, `data/template.json` | Reference CV for the format of the CVs created |
+| `data/profile.md` | Professional profile, editable in the web app or by hand |
+| `data/tasks.json` | Job analyses, CV reviews and generations, with their result |
+| `.runtime/last-task/` | Same as `last-run/`, for the last CV task |
+| `.runtime/last-apply/` | Same as `last-run/`, for the last application |
+| `.runtime/last-run/` | Prompt, events and stderr of the last run; includes the CV text |
+| `.runtime/worker.log` | Runner log |
 
-## Tipos de búsqueda
+## Search types
 
-En «Tipo de búsqueda» puedes activar uno o los dos (`tipos_busqueda` en `data/preferences.json`):
+In "Search type" you can enable one or both (`search_types` in `data/preferences.json`):
 
-- **Ofertas de empleo**: los anuncios de los portales elegidos. Es el valor por defecto.
-- **Publicaciones en LinkedIn**: vacantes anunciadas en el muro de empresas y reclutadores. El agente las busca en internet y en las páginas públicas de empresa, sin iniciar sesión. Empieza por las «Empresas de interés»; si no hay ninguna, las elige la IA.
+- **Job listings** (`jobs`): the ads of the chosen portals. It is the default.
+- **LinkedIn posts** (`posts`): vacancies announced on the feed of companies and recruiters. The agent looks for them on the internet and on public company pages, without logging in. It starts with the "Companies of interest"; if there are none, the AI chooses them.
 
-Cada publicación muestra el medio que indica para postular. «Aplicar» no abre Chrome en este caso: registra la propuesta con tu CV, y el envío del correo o mensaje lo haces tú. La fecha la calcula el backend a partir del número de la publicación.
+Each post shows the way it indicates to apply. "Apply" does not open Chrome in this case: it records the application with your CV, and you send the email or message yourself. The date is calculated by the backend from the number of the post.
 
-La cobertura es parcial. El 17 de diciembre de 2026, Codex encontró y leyó publicaciones sueltas; Claude Code solo pudo leer el muro de algunas empresas y terminó sin resultados. Se recomienda Codex para este tipo. Las instrucciones están en `prompts/publicaciones-prompt.md`.
+Coverage is partial. On 17 December 2026, Codex found and read individual posts; Claude Code could only read the feed of some companies and ended without results. Codex is recommended for this type. The instructions are in `prompts/posts-prompt.md`.
 
-## Portales de empleo
+## Job portals
 
-Por defecto solo se busca en LinkedIn. En «Ajustes» puedes añadir o quitar webs (hasta 10) y pedir a la IA que recomiende portales para tus puestos y países. La recomendación busca en internet, distingue entre portales generales y especializados y comprueba si puede leer sus ofertas. Usa el modelo de búsqueda y solo recibe los filtros, nunca el CV ni el perfil.
+By default only LinkedIn is searched. In "Settings" you can add or remove websites (up to 10) and ask the AI to recommend portals for your job titles and countries. The recommendation searches the internet, tells general portals from specialized ones and checks whether it can read their jobs. It uses the search model and only receives the filters, never the CV or the profile.
 
-El agente de búsqueda solo puede abrir los portales elegidos y las páginas de empleo de tus empresas, y el backend descarta las ofertas de cualquier otra web. La lista está en `portales`, dentro de `data/preferences.json`.
+The search agent can only open the chosen portals and the career pages of your companies, and the backend discards the jobs from any other website. The list is in `portals`, inside `data/preferences.json`.
 
-## Empresas de interés
+## Companies of interest
 
-En «Ajustes» puedes indicar hasta 30 empresas, cada una con el dominio de su página de empleo si lo conoces, o pedir a la IA que las recomiende para tus puestos y países. Funciona como la recomendación de portales: busca en internet, no recibe el CV ni el perfil y nada se añade hasta que lo indicas, de una en una o todas a la vez.
+In "Settings" you can enter up to 30 companies, each with the domain of its career page if you know it, or ask the AI to recommend them for your job titles and countries. It works like the portal recommendation: it searches the internet, does not receive the CV or the profile, and nothing is added until you say so, one at a time or all at once.
 
-Tienen prioridad, pero no limitan la búsqueda. Sus vacantes se buscan en los portales, en su página de empleo y, con las publicaciones activadas, en su muro. Están en `empresas`, dentro de `data/preferences.json`.
+They take priority but do not limit the search. Their vacancies are searched on the portals, on their career page and, with posts enabled, on their feed. They are in `companies`, inside `data/preferences.json`.
 
-## Evaluar una oferta
+## Evaluating a job
 
-En «Evaluar oferta» indicas el enlace de una oferta o publicación, de cualquier web. La IA extrae sus datos y la compara con tu perfil (o con tus CV, si no lo tienes). Desde ahí puedes crear un CV o aplicar, como con las de la búsqueda. Solo se abre el dominio del enlace. Si el portal bloquea a la IA, pega el texto de la oferta. Las instrucciones están en `prompts/evaluacion-prompt.md`, que se añade a `analisis-prompt.md`.
+In "Evaluate job" you enter the link of a job or post, from any website. The AI extracts its data and compares it with your profile (or with your CVs, if you have no profile). From there you can create a CV or apply, as with the jobs of the search. Only the domain of the link is opened. If the portal blocks the AI, paste the text of the job. The instructions are in `prompts/evaluation-prompt.md`, which is added to `analysis-prompt.md`.
 
-## CV y perfil
+## CV and profile
 
-En «CV y perfil» puedes subir varios CV y tu **perfil profesional**: un Markdown con tu hoja de vida completa. No tiene un formato obligatorio; cuanto más detalle (fechas, herramientas, resultados), mejor.
+In "CV and profile" you can upload several CVs and your **professional profile**: a Markdown file with your complete résumé. It has no required format; the more detail (dates, tools, results), the better.
 
-| Acción | Dónde | Qué hace |
+| Action | Where | What it does |
 |---|---|---|
-| Crear o completar desde un CV en PDF | CV y perfil | La IA pasa el CV a Markdown. Si ya tienes perfil, añade lo que falte sin borrar nada. Lo revisas antes de guardarlo; el PDF queda también en «Mis CV» |
-| Crear o completar con preguntas | CV y perfil | Entrevista para redactar el perfil (ver abajo) |
-| Comparar con mi perfil / Analizar requisitos no cubiertos | Cada oferta | Compara la oferta con tu perfil y puntúa también lo que cuenta cada CV. Sin perfil, usa los CV. Separa lo que cumples, lo que tienes pero tu CV no cuenta y la experiencia que te falta, con cómo conseguirla. Es el mismo análisis: por debajo del 80% se muestra como «requisitos no cubiertos» |
-| Crear CV para esta oferta | Cada oferta | Genera un PDF adaptado a partir del perfil |
-| Maximizar compatibilidad | Cada oferta, o varias al aplicar en lote | Pregunta por lo que piden las ofertas y tu perfil no cuenta, y crea los CV (ver abajo) |
-| Crear CV general | CV y perfil | Lo mismo, sin oferta concreta |
-| Revisar y mejorar | Cada CV | Dice qué parte de tu perfil expresa el CV, qué omite y cómo redactarlo mejor |
+| Create or complete from a PDF CV | CV and profile | The AI converts the CV to Markdown. If you already have a profile, it adds what is missing without deleting anything. You review it before saving; the PDF also stays in "My CVs" |
+| Create or complete with questions | CV and profile | Interview to write the profile (see below) |
+| Compare with my profile / Analyze unmet requirements | Each job | Compares the job with your profile and also scores what each CV says. Without a profile, it uses the CVs. It separates what you meet, what you have but your CV does not say, and the experience you lack, with how to get it. It is the same analysis: below 80% it is shown as "unmet requirements" |
+| Create CV for this job | Each job | Generates a tailored PDF from the profile |
+| Maximize match | Each job, or several when applying in a batch | Asks about what the jobs require and your profile does not say, and creates the CVs (see below) |
+| Create general CV | CV and profile | The same, without a specific job |
+| Review and improve | Each CV | Says which part of your profile the CV expresses, what it omits and how to word it better |
 
-**Entrevista.** La IA lee tu perfil y los CV que hayas subido, redacta un borrador y hace hasta 5 preguntas por ronda sobre lo que falta. Si no hay ningún documento, empieza con unas preguntas fijas. Puedes dejar preguntas en blanco, parar cuando quieras y seguir otro día: las respuestas enviadas se guardan. Nada pasa a tu perfil hasta que pulsas «Guardar como mi perfil»; el anterior queda en `data/profile.anterior.md`. Cada ronda consume cuota.
+**Interview.** The AI reads your profile and the CVs you have uploaded, writes a draft and asks up to 5 questions per round about what is missing. If there is no document, it starts with some fixed questions. You can leave questions blank, stop whenever you want and continue another day: the submitted answers are saved. Nothing goes into your profile until you click "Save as my profile"; the previous one stays in `data/profile.previous.md`. Each round consumes quota.
 
-Al terminar una búsqueda se comparan solas las 3 mejores ofertas a partir del 80%. Se desactiva en la configuración; cada comparación consume cuota.
+When a search ends, the 3 best jobs from 80% up are compared automatically. It can be turned off in the settings; each comparison consumes quota.
 
-**Maximizar compatibilidad.** Sirve para una oferta o para un lote de hasta 20 («Aplicar a varias ofertas»). Primero se analizan las que no tengan análisis. Después la IA pregunta, una sola vez aunque afecte a varias, por la experiencia que piden y que tu perfil no recoge. Con tus respuestas completa un borrador del perfil y muestra la compatibilidad de cada oferta antes y después, y lo que sigue sin cubrirse. Al guardar, el borrador pasa a ser tu perfil y se crea un CV nuevo para cada oferta marcada; en un lote, además, se aplica con ellos.
+**Maximize match.** It works for one job or for a batch of up to 20 ("Apply to several jobs"). First the jobs without an analysis are analyzed. Then the AI asks, only once even if it affects several, about the experience they require that your profile does not include. With your answers it completes a draft of the profile and shows the match of each job before and after, and what is still not covered. When you save, the draft becomes your profile and a new CV is created for each selected job; in a batch, the application is also submitted with them.
 
-Solo se añade lo que respondes: no se inventa experiencia para llegar a un porcentaje. El objetivo que eliges es una referencia en pantalla y no se envía a la IA. Los porcentajes son estimaciones. Solo puede haber una mejora en curso; para ver el porcentaje nuevo en la propia oferta, repite su análisis. Las instrucciones están en `prompts/mejora-prompt.md`.
+Only what you answer is added: experience is not invented to reach a percentage. The target you choose is a reference on screen and is not sent to the AI. The percentages are estimates. Only one improvement can be in progress; to see the new percentage on the job itself, repeat its analysis. The instructions are in `prompts/improvement-prompt.md`.
 
-**Plantilla.** Puedes subir un CV de referencia para que los que cree la IA se le parezcan. La IA recibe su texto y una imagen de las dos primeras páginas, y devuelve una descripción del diseño (columnas, colores, orden y nombre de las secciones, tipo de letra) que el backend aplica. No es una copia exacta: no se reproducen fotos, iconos ni gráficos, y la letra es Lato o Liberation Serif, incluidas en `backend/app/fuentes`. El contenido sale solo de tu perfil. Se guarda en `data/plantilla.pdf`.
+**Template.** You can upload a reference CV so that the ones the AI creates resemble it. The AI receives its text and an image of the first two pages, and returns a description of the design (columns, colors, order and name of the sections, typeface) that the backend applies. It is not an exact copy: photos, icons and charts are not reproduced, and the typeface is Lato or Liberation Serif, included in `backend/app/fonts`. The content comes only from your profile. It is saved in `data/template.pdf`.
 
-Las tareas las ejecuta `runner/agente.py tarea` con el proveedor elegido, de una en una. La IA devuelve el contenido del CV como JSON y el backend lo maqueta en PDF con WeasyPrint. Los prompts están en `prompts/{analisis,evaluacion,revision,cv,perfil,mejora,entrevista,portales,empresas}-prompt.md`.
+Tasks are run by `runner/agent.py task` with the chosen provider, one at a time. The AI returns the CV content as JSON and the backend lays it out as a PDF with WeasyPrint. The prompts are in `prompts/{analysis,evaluation,review,cv,profile,improvement,interview,portals,companies}-prompt.md`.
 
-**Redacción natural.** Los CV evitan las frases hechas, usan palabras parecidas a las de tu perfil en tono profesional y no copian frases de la oferta. Se aplica siempre; las instrucciones están en `prompts/cv-prompt.md`.
+**Natural wording.** The CVs avoid stock phrases, use words close to those of your profile in a professional tone and do not copy phrases from the job. It always applies; the instructions are in `prompts/cv-prompt.md`.
 
-**Revisa cada CV generado antes de enviarlo.** El prompt prohíbe añadir experiencia que no conste y la aplicación muestra avisos, pero no hay comprobación automática de que cada frase sea cierta.
+**Review each generated CV before sending it.** The prompt forbids adding experience that is not recorded and the app shows warnings, but there is no automatic check that each sentence is true.
 
-## Propuestas
+## Applications
 
-«Aplicar con este CV», en cada oferta, crea una propuesta. También puedes elegir varias (hasta 50) y aplicar a todas a la vez, con tu CV por defecto o con uno creado para cada oferta. En el segundo caso puedes pedir que cada CV espere tu aprobación o continuar sin ella. Se preparan una tras otra, cada una en su pestaña, y puedes quitar de la cola las que no hayan empezado. `runner/agente.py candidatura` lanza Claude Code con Claude in Chrome, que abre la oferta en tu navegador, adjunta el CV elegido en el formulario del portal (en LinkedIn, la solicitud sencilla) y rellena lo que conste literalmente en el CV. **Se detiene antes de enviar**: revisas la pestaña, pulsas el botón final y marcas la propuesta como enviada.
+"Apply with this CV", on each job, creates an application. You can also select several (up to 50) and apply to all at once, with your default CV or with one created for each job. In the second case you can ask for each CV to wait for your approval or continue without it. They are prepared one after another, each in its own tab, and you can remove from the queue those that have not started. `runner/agent.py apply` launches Claude Code with Claude in Chrome, which opens the job in your browser, attaches the chosen CV in the portal's form (on LinkedIn, the simple application) and fills in what is literally in the CV. **It stops before sending**: you review the tab, click the final button and mark the application as submitted.
 
-Requisitos adicionales:
+Additional requirements:
 
-- Chrome abierto con la [extensión de Claude](https://claude.ai/chrome), conectada a la misma cuenta que Claude Code y con permiso para el portal de la oferta.
-- Sesión del portal iniciada en ese Chrome.
+- Chrome open with the [Claude extension](https://claude.ai/chrome), connected to the same account as Claude Code and with permission for the job's portal.
+- A logged-in session of the portal in that Chrome.
 
-Si tu cuenta tiene varios Chrome conectados, por ejemplo en dos equipos, la primera vez aparece una pregunta en cada uno: pulsa «Conectar» en el que quieras utilizar. La elección se guarda en `data/navegador.json` y se cambia en «Ajustes».
+If your account has several connected Chrome browsers, for example on two machines, a question appears in each one the first time: click "Connect" in the one you want to use. The choice is saved in `data/browser.json` and changed in "Settings".
 
-Estados: Creando el CV → CV por aprobar (solo si se crea uno por oferta) → En cola → Preparando → Lista para enviar / Faltan datos / Error. A partir de ahí los indicas tú: Enviada, Entrevista, Oferta recibida o Rechazada. La aplicación no los consulta en el portal.
+Statuses: Creating the CV → CV awaiting approval (only if one is created per job) → Queued → Preparing → Ready to send / Missing data / Error. From there you set them yourself: Submitted, Interview, Offer received or Rejected. The app does not check them on the portal.
 
-Las ofertas con propuesta, en cualquier estado, dejan de aparecer en los resultados, también en las búsquedas siguientes. Se reconocen por su enlace o por tener el mismo puesto y la misma empresa en otro portal; dentro del mismo portal, además, la misma ubicación. Si quitas una propuesta de la cola, la oferta vuelve a mostrarse.
+Jobs with an application, in any status, stop appearing in the results, also in later searches. They are recognized by their link or by having the same title and the same company on another portal; within the same portal, also the same location. If you remove an application from the queue, the job is shown again.
 
-Las solicitudes que se hacen en la web de la empresa no se rellenan: quedan en «Faltan datos». El prompt está en `prompts/apply-prompt.md` y se usa siempre Claude, aunque busques con otra IA.
+Applications made on the company's own website are not filled in: they stay in "Missing data". The prompt is in `prompts/apply-prompt.md` and Claude is always used, even if you search with another AI.
 
-## Modelos
+## Models
 
-En la configuración, «Modelo para cada tarea» permite elegir uno distinto para cada uso:
+In the settings, "Model for each task" lets you choose a different one for each use:
 
-| Uso | Claude Code | Codex |
+| Use | Claude Code | Codex |
 |---|---|---|
-| Buscar ofertas (`busqueda`) | `claude-sonnet-5-5` | `gpt-6.2-sol` |
-| Comparar y analizar (`analisis`) | `claude-opus-5-5` | `gpt-6.3-astra` |
-| Crear y revisar CV y perfil (`cv`) | `claude-opus-5-5` | `gpt-6.3-astra` |
-| Preparar propuestas (`propuesta`) | `claude-opus-5-5` | Siempre Claude |
+| Search jobs (`search`) | `claude-sonnet-5-5` | `gpt-6.2-sol` |
+| Compare and analyze (`analysis`) | `claude-opus-5-5` | `gpt-6.3-astra` |
+| Create and review CV and profile (`cv`) | `claude-opus-5-5` | `gpt-6.3-astra` |
+| Prepare applications (`apply`) | `claude-opus-5-5` | Always Claude |
 
-Fable 5.2 también se ofrece, pero algunas cuentas necesitan créditos de uso para usarlo con Claude Code.
+Fable 5.2 is also offered, but some accounts need usage credits to use it with Claude Code.
 
-Son los valores por defecto, elegidos por las características de cada modelo y no por una comparativa. «Otro modelo…» acepta cualquier nombre que admita tu CLI; si no existe o tu cuenta no lo incluye, el trabajo termina con el error de la CLI. Se guardan en `modelos`, dentro de `preferences.json`; un valor vacío usa el predeterminado de la CLI. El cambio se aplica a los trabajos nuevos, no a los que ya están en cola.
+These are the default values, chosen for the characteristics of each model and not from a benchmark. "Other model…" accepts any name your CLI supports; if it does not exist or your account does not include it, the work ends with the CLI's error. They are saved in `models`, inside `preferences.json`; an empty value uses the CLI's default. The change applies to new work, not to what is already queued.
 
-La lista que muestra la web está en `frontend/src/types.ts` (`MODELOS`) y los valores por defecto, en `backend/app/models.py`.
+The list the web app shows is in `frontend/src/types.ts` (`MODELS`) and the default values are in `backend/app/models.py`.
 
-## IA externa por API
+## External AI through an API
 
-Se elige en «Primeros pasos» o en la configuración y se conecta en «Ajustes», con la dirección, el modelo y la clave. Sirve cualquier servicio con una API compatible con la de OpenAI (`/chat/completions`), también un modelo local. El código está en `runner/api.py` y `runner/web.py`.
+It is chosen in "Getting started" or in the settings and connected in "Settings", with the address, the model and the key. Any service with an OpenAI-compatible API (`/chat/completions`) works, including a local model. The code is in `runner/api.py` and `runner/web.py`.
 
-- **Qué hace.** Todo salvo rellenar solicitudes en Chrome. Para buscar, analizar enlaces y recomendar, el modelo debe admitir herramientas; «Guardar y comprobar» lo verifica con una petición mínima.
-- **Cómo busca.** No tiene buscador: abre las páginas públicas de los portales elegidos, hasta 40 por trabajo, identificándose como `JobHunter/1.0`. Encuentra menos que Claude Code o Codex, sobre todo publicaciones. En una prueba del 17 de diciembre de 2026 se leyeron LinkedIn, con esperas por el límite de peticiones, y Tecnoempleo; InfoJobs e Indeed rechazaron la lectura.
-- **Ofertas inventadas.** Se descartan las que tengan un enlace que no estuviera en ninguna página abierta. Los perfiles y CV no tienen una comprobación así: en una prueba, un modelo local muy pequeño (`qwen2.5:1.5b`) inventó una trayectoria completa. Utiliza un modelo capaz y revisa el resultado.
-- **Datos y coste.** El servicio recibe tu perfil, tus CV y las ofertas, y puede cobrar el uso. El registro de cada trabajo termina con los tokens consumidos.
-- **La clave** se guarda sin cifrar en `data/ia-externa.json`, con permisos solo para tu usuario (en Windows, los de tu carpeta personal). La web no la muestra, y se borra si cambias la dirección sin escribir otra.
-- **Ollama** recorta en silencio los textos que superan su contexto. Auméntalo con `OLLAMA_CONTEXT_LENGTH`, por ejemplo a 32768.
+- **What it does.** Everything except filling in applications in Chrome. To search, analyze links and recommend, the model must support tools; "Save and check" verifies it with a minimal request.
+- **How it searches.** It has no search engine: it opens the public pages of the chosen portals, up to 40 per job, identifying itself as `JobHunter/1.0`. It finds less than Claude Code or Codex, especially posts. In a test on 17 December 2026, LinkedIn was read, with waits because of the request limit, and Tecnoempleo; InfoJobs and Indeed rejected the reading.
+- **Invented jobs.** Jobs with a link that was not in any opened page are discarded. Profiles and CVs have no such check: in a test, a very small local model (`qwen2.5:1.5b`) invented a whole career. Use a capable model and review the result.
+- **Data and cost.** The service receives your profile, your CVs and the jobs, and may charge for the use. The log of each job ends with the tokens consumed.
+- **The key** is saved unencrypted in `data/external-ai.json`, with permissions only for your user (on Windows, those of your personal folder). The web app does not show it, and it is deleted if you change the address without entering another.
+- **Ollama** silently truncates texts that exceed its context. Increase it with `OLLAMA_CONTEXT_LENGTH`, for example to 32768.
 
-Comprobada con un servicio simulado y con Ollama: conexión y creación de un perfil. No se ha probado con ningún servicio de pago ni una búsqueda completa.
+Tested with a simulated service and with Ollama: connection and creating a profile. It has not been tested with any paid service or a complete search.
 
-## Invocación de las CLI
+## CLI invocation
 
-Comprobada con Claude Code 2.1.351 y codex-cli 0.178.0. Los argumentos están en `runner/cli.py`; lo que depende del sistema operativo, en `runner/sistema.py`.
+Tested with Claude Code 2.1.351 and codex-cli 0.178.0. The arguments are in `runner/cli.py`; what depends on the operating system, in `runner/system.py`.
 
-- **Claude Code**: `claude --print` con `--json-schema`, solo con `WebSearch`, con `WebFetch` limitado a los portales y empresas elegidos y con `esperar`. La revisión y la generación de CV no usan ninguna herramienta.
-- **Codex**: `codex exec` con `--output-schema`, búsqueda web activada, sandbox de solo lectura y sin shell, apps ni plugins.
+- **Claude Code**: `claude --print` with `--json-schema`, only with `WebSearch`, with `WebFetch` limited to the chosen portals and companies and with `wait`. CV review and generation use no tools.
+- **Codex**: `codex exec` with `--output-schema`, web search enabled, read-only sandbox and without shell, apps or plugins.
 
-`esperar` es una pausa de 10 segundos que ofrece `runner/espera_mcp.py`, un servidor MCP local sin parámetros ni acceso a archivos o red.
+`wait` is a 10-second pause offered by `runner/wait_mcp.py`, a local MCP server with no parameters and no access to files or the network.
 
-Se usa la autenticación existente de cada CLI, pero no tus MCP, hooks ni ajustes de proyecto. Codex ignora también `config.toml`. Cada búsqueda consume cuota de tu cuenta.
+Each CLI's existing authentication is used, but not your MCP servers, hooks or project settings. Codex also ignores `config.toml`. Each search consumes quota of your account.
 
-Para probar una búsqueda sin la web: `.runtime/venv/bin/python runner/agente.py buscar claude [modelo]`.
+To try a search without the web app: `.runtime/venv/bin/python runner/agent.py search claude [model]`.
 
-Variables opcionales, leídas al arrancar el ejecutor: `JOB_HUNTER_TIMEOUT`, límite por búsqueda en segundos (1800 por defecto).
+Optional variables, read when the runner starts: `JOB_HUNTER_TIMEOUT`, limit per search in seconds (1800 by default).
 
-## Seguridad
+## Security
 
-- Solo se publica `127.0.0.1:3000`. El backend rechaza otros hosts y orígenes.
-- El ejecutor se autentica con un token aleatorio (`.runtime/runner-token`, permisos 600) y solo acepta `claude`, `codex`, `api`, un nombre de modelo, un número de oferta o un identificador de tarea, todos con formato comprobado. No recibe comandos.
-- Sin Docker, el backend se ejecuta con tu usuario, sin el aislamiento de un contenedor. Escucha solo en `127.0.0.1`.
-- Los contenedores no tienen acceso al socket de Docker ni a las credenciales de las CLI.
-- El agente de búsqueda no puede ejecutar comandos ni recibe herramientas para leer tus archivos de texto, así que el contenido de una web no puede usarlo para actuar en tu equipo.
-- El agente de propuestas sí actúa en tu Chrome, con tu sesión. No tiene shell, JavaScript ni lectura de archivos, pero que no pulse «Enviar» depende de las instrucciones del prompt, no de un bloqueo técnico. Vigila las primeras ejecuciones.
-- El texto de los CV y del perfil se envía al proveedor de IA elegido. Al preparar una propuesta, el PDF se sube al portal, que puede conservarlo en tu cuenta aunque no la envíes.
+- Only `127.0.0.1:3000` is published. The backend rejects other hosts and origins.
+- The runner authenticates with a random token (`.runtime/runner-token`, permissions 600) and only accepts `claude`, `codex`, `api`, a model name, a job number or a task identifier, all with a checked format. It receives no commands.
+- Without Docker, the backend runs as your user, without the isolation of a container. It only listens on `127.0.0.1`.
+- The containers have no access to the Docker socket or to the CLIs' credentials.
+- The search agent cannot run commands or receive tools to read your text files, so the content of a website cannot be used to act on your machine.
+- The application agent does act in your Chrome, with your session. It has no shell, JavaScript or file reading, but that it does not click "Submit" depends on the instructions in the prompt, not on a technical block. Watch the first runs.
+- The text of the CVs and the profile is sent to the chosen AI provider. When an application is prepared, the PDF is uploaded to the portal, which may keep it in your account even if you do not submit it.
 
-## Limitaciones
+## Limitations
 
-- **El filtro personalizado lo interpreta la IA.** El backend no puede comprobarlo. Cada oferta explica por qué lo cumple o avisa de que está sin confirmar.
-- **Cualquier profesión.** En `preferences.json` y `results.json`, los campos `tecnologias*` conservan su nombre por compatibilidad, pero guardan habilidades, herramientas o sectores de cualquier tipo.
-- El salario mínimo es bruto anual. Si en tu país se publica mensual, multiplícalo por 12; la web muestra el equivalente al mes.
-- **Algunos portales bloquean a la IA.** Depende del agente: en una prueba del 16 de diciembre de 2026, InfoJobs bloqueó a Claude y Codex sí pudo leerlo.
-- **El análisis puede ser parcial.** Si el portal no deja leer la oferta completa, tampoco tras esperar, se usan los datos de la búsqueda y la aplicación lo indica.
-- **LinkedIn y otros portales restringen la automatización** en sus condiciones de uso. Preparar propuestas con un agente puede acarrear límites o restricciones en tu cuenta.
-- **LinkedIn limita las peticiones.** `WebFetch` de Claude Code recibe a menudo `HTTP 429`. El agente espera 10 segundos, reintenta la página una vez y, si sigue igual, espera de nuevo y pasa a la siguiente, sin detener la búsqueda. Las ofertas que no se puedan leer se valoran con los datos del listado y la propia oferta lo indica. Codex consulta una copia indexada que puede tener horas o días, y algunas páginas no están disponibles.
-- **Algunos portales bloquean a la IA** con captchas o piden iniciar sesión. El agente no lo elude: de esos portales usa solo lo que muestre el buscador, y puede no encontrar nada.
-- **Algunos portales envían la candidatura con un solo clic.** El agente tiene orden de no pulsar ese botón y dejártelo a ti.
-- **Solo se ven ofertas públicas.** No se inicia sesión en los portales. Una cobertura completa exigiría un acceso autorizado por LinkedIn, que esta PoC no incluye. Revisa sus condiciones de uso sobre acceso automatizado.
-- **Los datos los extrae una IA.** El backend comprueba formato, URL y filtros, pero no puede confirmar que cada dato coincida con la oferta. Revísala antes de presentarte.
-- Los resultados varían entre ejecuciones y pueden ser cero.
-- Un CV escaneado, sin texto, se ignora con un aviso.
+- **The custom filter is interpreted by the AI.** The backend cannot check it. Each job explains why it meets it or warns that it is unconfirmed.
+- **Any profession.** In `preferences.json` and `results.json`, the `technologies*` fields keep their name for compatibility, but they hold skills, tools or sectors of any kind.
+- The minimum salary is gross annual. If it is published monthly in your country, multiply it by 12; the web app shows the monthly equivalent.
+- **Some portals block the AI.** It depends on the agent: in a test on 16 December 2026, InfoJobs blocked Claude and Codex could read it.
+- **The analysis can be partial.** If the portal does not allow reading the complete job, even after waiting, the data of the search is used and the app says so.
+- **LinkedIn and other portals restrict automation** in their terms of use. Preparing applications with an agent may lead to limits or restrictions on your account.
+- **LinkedIn limits requests.** Claude Code's `WebFetch` often receives `HTTP 429`. The agent waits 10 seconds, retries the page once and, if it is still the same, waits again and moves to the next one, without stopping the search. Jobs that cannot be read are assessed with the data of the listing and the job itself says so. Codex queries an indexed copy that may be hours or days old, and some pages are not available.
+- **Some portals block the AI** with captchas or ask you to log in. The agent does not bypass it: from those portals it uses only what the search engine shows, and may find nothing.
+- **Some portals submit the application with a single click.** The agent is ordered not to click that button and to leave it to you.
+- **Only public jobs are seen.** There is no login on the portals. Complete coverage would require access authorized by LinkedIn, which this proof of concept does not include. Check their terms of use on automated access.
+- **The data is extracted by an AI.** The backend checks format, URL and filters, but cannot confirm that each piece of data matches the job. Review it before applying.
+- Results vary between runs and can be zero.
+- A scanned CV, without text, is ignored with a warning.
 
 ## Tests
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt -r runner/requirements.txt
 (cd backend && ../.venv/bin/python -m pytest)
-.venv/bin/python -m pytest runner/tests   # usa CLI falsas, sin red
+.venv/bin/python -m pytest runner/tests   # uses fake CLIs, without network
 ```

@@ -5,13 +5,13 @@ import App from './App'
 import { api } from './api'
 import './index.css'
 
-// En la ventana propia, los enlaces se abren en el navegador habitual, donde están las sesiones de la persona.
-if (new URLSearchParams(window.location.search).has('ventana')) {
+// In the app's own window, links open in the usual browser, where the user's sessions live.
+if (new URLSearchParams(window.location.search).has('window')) {
   document.addEventListener('click', (e) => {
-    const enlace = e.target instanceof Element && e.target.closest<HTMLAnchorElement>('a[target=_blank]')
-    if (!enlace) return
+    const link = e.target instanceof Element && e.target.closest<HTMLAnchorElement>('a[target=_blank]')
+    if (!link) return
     e.preventDefault()
-    api.abrirEnlace(enlace.href).catch(() => window.open(enlace.href, '_blank', 'noopener'))
+    api.openLink(link.href).catch(() => window.open(link.href, '_blank', 'noopener'))
   })
 }
 

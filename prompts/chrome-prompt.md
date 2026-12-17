@@ -1,9 +1,9 @@
-Compruebas que puedes utilizar el Chrome del usuario, que ha pulsado un botón para pedirlo. No abras ninguna página, no crees pestañas y no cambies nada.
+You check that you can use the user's Chrome, who pressed a button to request it. Do not open any page, do not create tabs and do not change anything.
 
-1. Consulta los navegadores conectados con `list_connected_browsers`.
-2. Si hay alguno, determina cuál se utilizará con las reglas siguientes.
+1. List the connected browsers with `list_connected_browsers`.
+2. If there are any, determine which one will be used with the rules below.
 
-Respuesta final:
+Final answer:
 
-- `error`: `null` si hay un Chrome disponible. Si no, el motivo en español, en una frase: por ejemplo, que no hay ningún Chrome conectado a esta cuenta o que nadie ha respondido a la pregunta.
-- `nombre`: el nombre del Chrome que se utilizará. Vacío si no hay ninguno.
+- `error`: `null` if a Chrome is available. If not, the reason in one sentence, written in the output language: for example, that no Chrome is connected to this account or that nobody answered the question.
+- `name`: the name of the Chrome that will be used. Empty if there is none.

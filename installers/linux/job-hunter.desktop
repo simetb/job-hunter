@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Job Hunter
+Comment=Searches for jobs and prepares your applications
+Exec=job-hunter open --desktop
+Icon=job-hunter
+Terminal=false
+StartupNotify=false
+Categories=Office;
+Keywords=job;jobs;work;CV;resume;
+StartupWMClass=job-hunter

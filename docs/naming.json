@@ -1,0 +1,1374 @@
+{
+  "_about": "Shared Spanish -> English naming contract. Every area follows it so names stay consistent across backend, runner, launchers, frontend, prompts, installers and tests. Names not listed and already English stay as they are.",
+  "conventions": {
+    "python": "snake_case functions/variables/modules, PascalCase classes, UPPER_SNAKE constants",
+    "json_keys": "snake_case",
+    "typescript": "camelCase functions/variables, PascalCase types/interfaces/components, UPPER_SNAKE constants",
+    "word_order": "natural English (salario_minimo -> min_salary)",
+    "glossary": {
+      "oferta (job offer/listing)": "job",
+      "publicacion (LinkedIn post)": "post",
+      "candidatura / propuesta (application)": "application",
+      "tarea (AI task)": "task",
+      "trabajo (unit of work handed to the runner)": "work item (key: work)",
+      "ejecutor (local runner process)": "runner",
+      "agente (AI CLI / agent.py)": "agent",
+      "compatibilidad (match percentage)": "match",
+      "puesto": "job title (key: title; list: job_titles)",
+      "perfil (professional profile)": "profile",
+      "plantilla (reference CV)": "template",
+      "navegador": "browser",
+      "ventana (app window)": "window",
+      "mejora (profile improvement for jobs)": "improvement",
+      "evaluacion (evaluate a pasted link)": "evaluation",
+      "analisis": "analysis",
+      "revision (CV review)": "review",
+      "entrevista (profile interview)": "interview",
+      "escaneo (portal/company recommendations)": "scan",
+      "portal (job board)": "portal",
+      "empresa": "company",
+      "ia externa": "external AI",
+      "proveedor": "provider",
+      "modelo": "model",
+      "borrador": "draft",
+      "aviso (warning)": "warning",
+      "resumen": "summary",
+      "motivo": "reason",
+      "estado (status field)": "status",
+      "cv": "cv (unchanged)"
+    }
+  },
+  "ui_language": {
+    "field": "language",
+    "values": [
+      "en",
+      "es"
+    ],
+    "default": "en",
+    "stored_in": "preferences.json (SavedPreferences / Preferences / frontend Preferences type)",
+    "route": "PUT /api/preferences/language with body {\"language\": \"en\" | \"es\"}, returns SavedPreferences. Needed because PUT /api/preferences rejects preferences without job_titles/locations, so a fresh install could not switch language otherwise.",
+    "note": "Only UI text is translated through the frontend i18n catalog. Label maps in types.ts (APPLICATION_STATUSES, PROVIDERS, MODEL_USES, SEARCH_TYPES, WORK_MODES, EXPERIENCE_LEVELS) move to the catalog keyed by the English enum values below."
+  },
+  "files": {
+    "programa.py": "launcher.py",
+    "job_hunter.py": "job_hunter.py",
+    "start.sh": "start.sh",
+    "stop.sh": "stop.sh",
+    "VERSION": "VERSION",
+    "marca/": "brand/",
+    "marca/job_hunter_logo.png": "brand/job_hunter_logo.png",
+    "marca/job_hunter_logo_mascot_only.png": "brand/job_hunter_logo_mascot_only.png",
+    "backend/app/archivos.py": "backend/app/persistence.py",
+    "backend/app/documentos.py": "backend/app/documents.py",
+    "backend/app/fuentes/": "backend/app/fonts/",
+    "backend/app/fuentes/LICENCIA-Lato.txt": "backend/app/fonts/LICENSE-Lato.txt",
+    "backend/app/fuentes/LICENCIA-Liberation.txt": "backend/app/fonts/LICENSE-Liberation.txt",
+    "backend/app/fuentes/Lato-Bold.ttf": "backend/app/fonts/Lato-Bold.ttf",
+    "backend/app/fuentes/Lato-Regular.ttf": "backend/app/fonts/Lato-Regular.ttf",
+    "backend/app/fuentes/LiberationSerif-Bold.ttf": "backend/app/fonts/LiberationSerif-Bold.ttf",
+    "backend/app/fuentes/LiberationSerif-Regular.ttf": "backend/app/fonts/LiberationSerif-Regular.ttf",
+    "runner/agente.py": "runner/agent.py",
+    "runner/arranque.py": "runner/startup.py",
+    "runner/espera_mcp.py": "runner/wait_mcp.py",
+    "runner/importar.py": "runner/data_import.py",
+    "runner/sistema.py": "runner/system.py",
+    "runner/ventana.py": "runner/window.py",
+    "runner/analisis.schema.json": "runner/analysis.schema.json",
+    "runner/empresas.schema.json": "runner/companies.schema.json",
+    "runner/entrevista.schema.json": "runner/interview.schema.json",
+    "runner/evaluacion.schema.json": "runner/evaluation.schema.json",
+    "runner/mejora.schema.json": "runner/improvement.schema.json",
+    "runner/perfil.schema.json": "runner/profile.schema.json",
+    "runner/portales.schema.json": "runner/portals.schema.json",
+    "runner/revision.schema.json": "runner/review.schema.json",
+    "runner/tests/test_agente.py": "runner/tests/test_agent.py",
+    "runner/tests/test_api_externa.py": "runner/tests/test_external_api.py",
+    "runner/tests/test_programa.py": "runner/tests/test_launcher.py",
+    "prompts/analisis-prompt.md": "prompts/analysis-prompt.md",
+    "prompts/empresas-prompt.md": "prompts/companies-prompt.md",
+    "prompts/entrevista-prompt.md": "prompts/interview-prompt.md",
+    "prompts/evaluacion-prompt.md": "prompts/evaluation-prompt.md",
+    "prompts/mejora-prompt.md": "prompts/improvement-prompt.md",
+    "prompts/navegador-prompt.md": "prompts/browser-prompt.md",
+    "prompts/perfil-prompt.md": "prompts/profile-prompt.md",
+    "prompts/portales-prompt.md": "prompts/portals-prompt.md",
+    "prompts/publicaciones-prompt.md": "prompts/posts-prompt.md",
+    "prompts/revision-prompt.md": "prompts/review-prompt.md",
+    "frontend/public/mascota.png": "frontend/public/mascot.png",
+    "frontend/src/components/Ajustes.tsx": "frontend/src/components/Settings.tsx",
+    "frontend/src/components/AnalisisOferta.tsx": "frontend/src/components/JobAnalysis.tsx",
+    "frontend/src/components/AvisoElegirChrome.tsx": "frontend/src/components/ChooseChromeNotice.tsx",
+    "frontend/src/components/BorradorPerfil.tsx": "frontend/src/components/ProfileDraft.tsx",
+    "frontend/src/components/ComoAplicar.tsx": "frontend/src/components/HowToApply.tsx",
+    "frontend/src/components/ConexionIa.tsx": "frontend/src/components/AiConnection.tsx",
+    "frontend/src/components/Configuracion.tsx": "frontend/src/components/SearchConfig.tsx",
+    "frontend/src/components/DialogoAplicar.tsx": "frontend/src/components/ApplyDialog.tsx",
+    "frontend/src/components/Documentos.tsx": "frontend/src/components/Documents.tsx",
+    "frontend/src/components/Empresas.tsx": "frontend/src/components/Companies.tsx",
+    "frontend/src/components/Entrevista.tsx": "frontend/src/components/Interview.tsx",
+    "frontend/src/components/EstadoTarea.tsx": "frontend/src/components/TaskStatus.tsx",
+    "frontend/src/components/Evaluar.tsx": "frontend/src/components/Evaluate.tsx",
+    "frontend/src/components/Flujo.tsx": "frontend/src/components/SearchFlow.tsx",
+    "frontend/src/components/ListaTexto.tsx": "frontend/src/components/TextList.tsx",
+    "frontend/src/components/Mejora.tsx": "frontend/src/components/Improvement.tsx",
+    "frontend/src/components/Navegador.tsx": "frontend/src/components/Browser.tsx",
+    "frontend/src/components/Opciones.tsx": "frontend/src/components/Options.tsx",
+    "frontend/src/components/PrimerosPasos.tsx": "frontend/src/components/GettingStarted.tsx",
+    "frontend/src/components/Progreso.tsx": "frontend/src/components/Progress.tsx",
+    "frontend/src/components/Propuestas.tsx": "frontend/src/components/Applications.tsx",
+    "frontend/src/components/Resultados.tsx": "frontend/src/components/Results.tsx",
+    "frontend/src/components/RevisionCv.tsx": "frontend/src/components/CvReview.tsx",
+    "frontend/src/components/SelectorCv.tsx": "frontend/src/components/CvSelector.tsx",
+    "frontend/src/components/SelectorModelos.tsx": "frontend/src/components/ModelSelector.tsx",
+    "frontend/src/components/TarjetaOferta.tsx": "frontend/src/components/JobCard.tsx",
+    "instaladores/": "installers/",
+    "instaladores/Dockerfile": "installers/Dockerfile",
+    "instaladores/construir.py": "installers/build.py",
+    "instaladores/probar-linux.sh": "installers/test-linux.sh",
+    "instaladores/linux/PKGBUILD": "installers/linux/PKGBUILD",
+    "instaladores/linux/control": "installers/linux/control",
+    "instaladores/linux/job-hunter": "installers/linux/job-hunter",
+    "instaladores/linux/job-hunter.desktop": "installers/linux/job-hunter.desktop",
+    "instaladores/linux/job-hunter-cerrar.desktop": "installers/linux/job-hunter-close.desktop",
+    "instaladores/linux/job-hunter.install": "installers/linux/job-hunter.install",
+    "instaladores/linux/prerm": "installers/linux/prerm",
+    "instaladores/windows/job-hunter.nsi": "installers/windows/job-hunter.nsi",
+    "pruebas/": "tests/",
+    "pruebas/windows/": "tests/windows/",
+    "pruebas/windows/1-INSTALAR.cmd": "tests/windows/1-INSTALL.cmd",
+    "pruebas/windows/2-INICIAR-SESION.cmd": "tests/windows/2-LOG-IN.cmd",
+    "pruebas/windows/3-PROBAR.cmd": "tests/windows/3-TEST.cmd",
+    "pruebas/windows/4-PROBAR-CHROME.cmd": "tests/windows/4-TEST-CHROME.cmd",
+    "pruebas/windows/5-ABRIR-JOB-HUNTER.cmd": "tests/windows/5-OPEN-JOB-HUNTER.cmd",
+    "pruebas/windows/6-CERRAR-JOB-HUNTER.cmd": "tests/windows/6-CLOSE-JOB-HUNTER.cmd",
+    "pruebas/windows/7-PROBAR-INSTALADOR.cmd": "tests/windows/7-TEST-INSTALLER.cmd",
+    "pruebas/windows/iniciar-sesion.ps1": "tests/windows/log-in.ps1",
+    "pruebas/windows/instalador.ps1": "tests/windows/installer.ps1",
+    "pruebas/windows/instalar.ps1": "tests/windows/install.ps1",
+    "pruebas/windows/probar.ps1": "tests/windows/run-tests.ps1",
+    "pruebas/windows/probar.py": "tests/windows/run_tests.py",
+    "pruebas/windows/programa.ps1": "tests/windows/launcher.ps1",
+    "_untracked_generated": {
+      "instaladores/salida/": "installers/output/",
+      "instaladores/.trabajo/": "installers/.build/",
+      "instaladores/.descargas/": "installers/.downloads/",
+      "JobHunter-{VERSION}-instalar.exe": "JobHunter-{VERSION}-setup.exe",
+      "pango/LICENCIA-WeasyPrint.txt (Windows bundle)": "pango/LICENSE-WeasyPrint.txt",
+      "$INSTDIR\\desinstalar.exe (Windows uninstaller)": "$INSTDIR\\uninstall.exe",
+      "NSIS defines ARBOL / SALIDA / TAMANO": "TREE / OUTPUT / SIZE",
+      "linux template placeholders @TAMANO@": "@SIZE@",
+      "Windows shortcut 'Cerrar Job Hunter.lnk'": "'Close Job Hunter.lnk'"
+    },
+    "_note": "tests/windows/run_tests.py must not start with test_ so pytest does not collect it. launcher.py must not be named app.py: it puts backend/ on sys.path and imports the backend package 'app'."
+  },
+  "json_keys": {
+    "_note": "Keys are per context because one Spanish word maps differently by meaning (e.g. pendientes). Keys not listed keep their name (id, url, error, logs, total, cv, cv_id, sector, version, portal, claude, codex, api).",
+    "Preferences (preferences.json, GET/PUT /api/preferences, run.json.preferences)": {
+      "tipos_busqueda": "search_types",
+      "portales": "portals",
+      "empresas": "companies",
+      "puestos": "job_titles",
+      "salario_minimo": "min_salary",
+      "moneda": "currency",
+      "aceptar_salario_no_publicado": "accept_unlisted_salary",
+      "ubicaciones": "locations",
+      "modalidades": "work_modes",
+      "tecnologias_preferidas": "preferred_technologies",
+      "tecnologias_excluidas": "excluded_technologies",
+      "filtro_personalizado": "custom_filter",
+      "nivel_experiencia": "experience_levels",
+      "antiguedad_maxima_dias": "max_age_days",
+      "compatibilidad_minima": "min_match",
+      "maximo_resultados": "max_results",
+      "proveedor_ia": "ai_provider",
+      "comparar_automaticamente": "auto_compare",
+      "modelos": "models",
+      "(new)": "language"
+    },
+    "Portal (preferences.portals[], RecommendedPortal)": {
+      "nombre": "name",
+      "dominio": "domain"
+    },
+    "Company (preferences.companies[])": {
+      "nombre": "name",
+      "web": "website"
+    },
+    "Models (preferences.models.{claude,codex,api})": {
+      "busqueda": "search",
+      "analisis": "analysis",
+      "cv": "cv",
+      "propuesta": "apply"
+    },
+    "Job (results.json items, AI results schema jobs[], application.job, task.job, evaluation result job)": {
+      "id": "id",
+      "clave": "key",
+      "tipo": "type",
+      "puesto": "title",
+      "empresa": "company",
+      "ubicacion": "location",
+      "modalidad": "work_mode",
+      "salario_minimo": "min_salary",
+      "salario_maximo": "max_salary",
+      "fecha_publicacion": "posted_date",
+      "tecnologias": "technologies",
+      "compatibilidad": "match",
+      "motivo_compatibilidad": "match_reason",
+      "requisitos_faltantes": "missing_requirements",
+      "url": "url",
+      "estado": "status",
+      "como_aplicar": "how_to_apply",
+      "portal": "portal"
+    },
+    "SearchAiOutput (runner/results.schema.json)": {
+      "error": "error",
+      "resumen": "summary",
+      "ofertas": "jobs"
+    },
+    "Results (GET /api/results)": {
+      "ofertas": "jobs",
+      "aplicadas": "applied",
+      "descartes": "discarded",
+      "error": "error"
+    },
+    "SearchRun (run.json, GET /api/search .search)": {
+      "id": "id",
+      "proveedor": "provider",
+      "modelo": "model",
+      "estado": "status",
+      "creada": "created",
+      "fin": "finished",
+      "error": "error",
+      "total": "total",
+      "logs": "logs",
+      "preferencias": "preferences"
+    },
+    "SearchState (GET/POST /api/search)": {
+      "busqueda": "search",
+      "ejecutor_conectado": "runner_connected"
+    },
+    "Application (applications.json, GET /api/applications items)": {
+      "id": "id",
+      "oferta": "job",
+      "cv": "cv",
+      "estado": "status",
+      "actualizada": "updated",
+      "historial": "history",
+      "error": "error",
+      "resumen": "summary",
+      "pendientes": "todo",
+      "logs": "logs",
+      "modelo": "model",
+      "aprobar": "require_approval"
+    },
+    "Application.cv": {
+      "id": "id",
+      "nombre": "name"
+    },
+    "Application.history[]": {
+      "estado": "status",
+      "fecha": "date"
+    },
+    "ApplyReport (runner/apply.schema.json AI output, and RESULT line of the apply command)": {
+      "error": "error",
+      "estado": "status",
+      "resumen": "summary",
+      "pendientes": "todo",
+      "navegador": "browser"
+    },
+    "ChosenBrowser (browser.json, GET /api/browser, apply/chrome schema .browser)": {
+      "id": "id",
+      "nombre": "name"
+    },
+    "ChromeAiOutput (runner/chrome.schema.json)": {
+      "error": "error",
+      "nombre": "name",
+      "navegador": "browser"
+    },
+    "Task (tasks.json, GET /api/tasks items)": {
+      "id": "id",
+      "tipo": "type",
+      "oferta_id": "job_id",
+      "cv_id": "cv_id",
+      "oferta": "job",
+      "resultado": "result",
+      "proveedor": "provider",
+      "modelo": "model",
+      "estado": "status",
+      "creada": "created",
+      "fin": "finished",
+      "error": "error",
+      "logs": "logs",
+      "respuestas": "answers",
+      "texto": "text",
+      "busca": "search_criteria",
+      "ofertas": "jobs",
+      "aplicar": "apply",
+      "aprobar": "require_approval"
+    },
+    "Task.search_criteria (also result.search_criteria of portals/companies)": {
+      "puestos": "job_titles",
+      "ubicaciones": "locations"
+    },
+    "ImprovementTask.jobs[] (chosen jobs stored on the task)": {
+      "oferta_id": "job_id",
+      "oferta": "job",
+      "inicial": "initial_match"
+    },
+    "EvaluationTask.job (before result)": {
+      "url": "url"
+    },
+    "CvTaskResult": {
+      "cv_id": "cv_id"
+    },
+    "Answer (task.answers[], POST /api/tasks answers[])": {
+      "pregunta": "question",
+      "respuesta": "answer"
+    },
+    "Question": {
+      "pregunta": "question",
+      "ayuda": "hint"
+    },
+    "InterviewRound (runner/interview.schema.json, interview task result)": {
+      "perfil": "profile",
+      "preguntas": "questions"
+    },
+    "CvProfile (runner/profile.schema.json, profile task result)": {
+      "perfil": "profile",
+      "avisos": "warnings"
+    },
+    "ProfileImprovement (runner/improvement.schema.json, improvement task result)": {
+      "perfil": "profile",
+      "cambios": "changes",
+      "preguntas": "questions",
+      "ofertas": "jobs"
+    },
+    "ImprovedJob (improvement result jobs[])": {
+      "oferta_id": "job_id",
+      "compatibilidad": "match",
+      "motivo": "reason",
+      "pendientes": "gaps",
+      "inicial": "initial_match"
+    },
+    "Gap (ImprovedJob.gaps[])": {
+      "requisito": "requirement",
+      "motivo": "reason"
+    },
+    "Analysis (runner/analysis.schema.json, analysis task result, evaluation result .analysis)": {
+      "oferta_completa": "full_posting",
+      "resumen": "summary",
+      "cvs": "cvs",
+      "compatibilidad_perfil": "profile_match",
+      "requisitos": "requirements"
+    },
+    "CvMatch (Analysis.cvs[])": {
+      "cv_id": "cv_id",
+      "nombre": "name",
+      "compatibilidad": "match",
+      "motivo": "reason"
+    },
+    "Requirement (Analysis.requirements[])": {
+      "requisito": "requirement",
+      "obligatorio": "mandatory",
+      "estado": "status",
+      "detalle": "detail",
+      "impacto": "impact",
+      "mejora": "improvement"
+    },
+    "Review (runner/review.schema.json, review task result)": {
+      "resumen": "summary",
+      "cobertura": "coverage",
+      "omisiones": "omissions",
+      "mejoras": "improvements",
+      "discrepancias": "discrepancies"
+    },
+    "Omission (Review.omissions[])": {
+      "experiencia": "experience",
+      "sugerencia": "suggestion"
+    },
+    "ReviewImprovement (Review.improvements[])": {
+      "problema": "problem",
+      "propuesta": "fix"
+    },
+    "PortalScan (runner/portals.schema.json, portals task result)": {
+      "resumen": "summary",
+      "portales": "portals",
+      "busca": "search_criteria"
+    },
+    "RecommendedPortal (PortalScan.portals[])": {
+      "nombre": "name",
+      "dominio": "domain",
+      "pais": "country",
+      "especializado": "specialized",
+      "motivo": "reason",
+      "acceso": "access"
+    },
+    "CompanyScan (runner/companies.schema.json, companies task result)": {
+      "resumen": "summary",
+      "empresas": "companies",
+      "busca": "search_criteria"
+    },
+    "RecommendedCompany (CompanyScan.companies[])": {
+      "nombre": "name",
+      "sector": "sector",
+      "pais": "country",
+      "web": "website",
+      "motivo": "reason",
+      "vacantes_confirmadas": "confirmed_openings"
+    },
+    "EvaluationAiOutput (runner/evaluation.schema.json; agent.py adds .analysis)": {
+      "error": "error",
+      "oferta": "job",
+      "analisis": "analysis"
+    },
+    "JobDetails (EvaluationAiOutput.job)": {
+      "puesto": "title",
+      "empresa": "company",
+      "ubicacion": "location",
+      "modalidad": "work_mode",
+      "salario_minimo": "min_salary",
+      "salario_maximo": "max_salary",
+      "fecha_publicacion": "posted_date",
+      "tecnologias": "technologies",
+      "como_aplicar": "how_to_apply",
+      "activa": "active"
+    },
+    "EvaluationResult (evaluation task result)": {
+      "oferta": "job",
+      "activa": "active",
+      "analisis": "analysis"
+    },
+    "Diagnostics (diagnostics task result)": {
+      "sistema": "os",
+      "agentes": "agents"
+    },
+    "AgentStatus (Diagnostics.agents.{claude,codex})": {
+      "version": "version",
+      "sesion": "logged_in",
+      "problema": "problem"
+    },
+    "ConnectionTest (connection task result)": {
+      "modelo": "model",
+      "herramientas": "tools"
+    },
+    "ConnectedChrome (chrome task result)": {
+      "nombre": "name"
+    },
+    "GeneratedCv (runner/cv.schema.json)": {
+      "idioma": "language",
+      "nombre": "name",
+      "titular": "headline",
+      "contacto": "contact",
+      "resumen": "summary",
+      "experiencia": "experience",
+      "proyectos": "projects",
+      "habilidades": "skills",
+      "educacion": "education",
+      "certificaciones": "certifications",
+      "idiomas": "languages",
+      "avisos": "warnings",
+      "diseno": "design"
+    },
+    "Experience (GeneratedCv.experience[])": {
+      "puesto": "title",
+      "empresa": "company",
+      "ubicacion": "location",
+      "periodo": "period",
+      "logros": "achievements"
+    },
+    "Project (GeneratedCv.projects[])": {
+      "nombre": "name",
+      "descripcion": "description"
+    },
+    "SkillGroup (GeneratedCv.skills[])": {
+      "categoria": "category",
+      "elementos": "items"
+    },
+    "Education (GeneratedCv.education[])": {
+      "titulo": "degree",
+      "centro": "institution",
+      "periodo": "period"
+    },
+    "Design (GeneratedCv.design)": {
+      "secciones": "sections",
+      "lado_lateral": "sidebar_side",
+      "fuente": "font",
+      "color_principal": "accent_color",
+      "fondo_cabecera": "header_background",
+      "fondo_lateral": "sidebar_background",
+      "cabecera_centrada": "centered_header",
+      "titulos_mayusculas": "uppercase_headings",
+      "titulos_subrayados": "underlined_headings"
+    },
+    "Section (Design.sections[])": {
+      "clave": "key",
+      "titulo": "title",
+      "columna": "column"
+    },
+    "CvEntry (cvs.json, GET /api/cvs items)": {
+      "id": "id",
+      "nombre": "name",
+      "archivo": "file_name",
+      "principal": "primary",
+      "creado": "created",
+      "generado": "generated",
+      "oferta": "job_id",
+      "avisos": "warnings"
+    },
+    "Template (template.json, GET/PUT /api/template)": {
+      "nombre": "name",
+      "creada": "created"
+    },
+    "ExternalAiConfig (external-ai.json, PUT /api/external-ai body)": {
+      "direccion": "base_url",
+      "modelo": "model",
+      "clave": "api_key"
+    },
+    "ExternalAi (GET/PUT /api/external-ai response)": {
+      "direccion": "base_url",
+      "modelo": "model",
+      "con_clave": "has_api_key"
+    },
+    "Profile (GET/PUT /api/profile, POST /api/profile/*/save)": {
+      "contenido": "content"
+    },
+    "Installation (GET /api/installation)": {
+      "importar": "can_import"
+    },
+    "ImportRequest (POST /api/installation/import)": {
+      "carpeta": "folder"
+    },
+    "OpenLinkRequest (POST /api/installation/open-link)": {
+      "url": "url"
+    },
+    "PortalsRequest (PUT /api/preferences/portals)": {
+      "portales": "portals"
+    },
+    "CompaniesRequest (PUT /api/preferences/companies)": {
+      "empresas": "companies"
+    },
+    "ProviderRequest (PUT /api/preferences/provider)": {
+      "proveedor": "provider"
+    },
+    "NewTask (POST /api/tasks)": {
+      "tipo": "type",
+      "oferta_id": "job_id",
+      "cv_id": "cv_id",
+      "respuestas": "answers",
+      "url": "url",
+      "texto": "text"
+    },
+    "NewImprovement (POST /api/improvements)": {
+      "ofertas": "job_ids",
+      "aplicar": "apply",
+      "aprobar": "require_approval"
+    },
+    "FinishImprovement (POST /api/improvements/save body)": {
+      "ofertas": "job_ids"
+    },
+    "FinishImprovementResponse (POST /api/improvements/save response)": {
+      "perfil": "profile",
+      "tareas": "tasks",
+      "propuestas": "applications"
+    },
+    "NewApplication (POST /api/applications, items of batch/approve)": {
+      "oferta_id": "job_id",
+      "cv_id": "cv_id"
+    },
+    "ApplicationBatch (POST /api/applications/batch)": {
+      "candidaturas": "applications",
+      "crear_cv": "create_cv",
+      "aprobar": "require_approval"
+    },
+    "Approval (POST /api/applications/approve)": {
+      "candidaturas": "applications"
+    },
+    "StatusUpdate (PATCH /api/applications/{job_id})": {
+      "estado": "status"
+    },
+    "ClaimResponse (POST /api/runner/claim)": {
+      "trabajo": "work"
+    },
+    "WorkItem (ClaimResponse.work)": {
+      "tipo": "type",
+      "id": "id",
+      "proveedor": "provider",
+      "modelo": "model"
+    },
+    "RunnerEvents (POST /api/runner/events)": {
+      "id": "id",
+      "lineas": "lines",
+      "filtrando": "filtering"
+    },
+    "RunnerFinish (POST /api/runner/finish)": {
+      "id": "id",
+      "error": "error",
+      "resultado": "result"
+    },
+    "ExternalAiTool abrir_pagina arguments (runner/api.py)": {
+      "url": "url",
+      "parte": "part"
+    }
+  },
+  "enum_values": {
+    "Provider (ai_provider, provider)": {
+      "claude": "claude",
+      "codex": "codex",
+      "api": "api"
+    },
+    "WorkMode (work_mode, work_modes)": {
+      "remoto": "remote",
+      "hibrido": "hybrid",
+      "presencial": "onsite"
+    },
+    "ExperienceLevel (experience_levels)": {
+      "practicas": "internship",
+      "junior": "junior",
+      "mid-level": "mid-level",
+      "senior": "senior",
+      "lead": "lead"
+    },
+    "SearchType (search_types)": {
+      "ofertas": "jobs",
+      "publicaciones": "posts"
+    },
+    "Job.type": {
+      "oferta": "job",
+      "publicacion": "post"
+    },
+    "Job.status": {
+      "nueva": "new"
+    },
+    "ModelUse (keys of models.*, SavedPreferences.model(use))": {
+      "busqueda": "search",
+      "analisis": "analysis",
+      "cv": "cv",
+      "propuesta": "apply"
+    },
+    "SearchStatus (run.json status)": {
+      "pendiente": "pending",
+      "buscando": "searching",
+      "filtrando": "filtering",
+      "completado": "completed",
+      "error": "error"
+    },
+    "ApplicationStatus (application.status, history[].status)": {
+      "creando_cv": "creating_cv",
+      "por_aprobar": "awaiting_approval",
+      "pendiente": "pending",
+      "preparando": "preparing",
+      "requiere_accion": "needs_action",
+      "lista": "ready",
+      "error": "error",
+      "enviada": "submitted",
+      "entrevista": "interview",
+      "oferta": "offer",
+      "rechazada": "rejected"
+    },
+    "ManualStatus (PATCH /api/applications status)": {
+      "enviada": "submitted",
+      "entrevista": "interview",
+      "oferta": "offer",
+      "rechazada": "rejected"
+    },
+    "ApplyReport.status": {
+      "lista": "ready",
+      "requiere_accion": "needs_action"
+    },
+    "TaskType (task.type, NewTask.type; also schema and prompt file stems, must match [a-z]+)": {
+      "analisis": "analysis",
+      "revision": "review",
+      "cv": "cv",
+      "entrevista": "interview",
+      "perfil": "profile",
+      "mejora": "improvement",
+      "portales": "portals",
+      "empresas": "companies",
+      "evaluacion": "evaluation",
+      "diagnostico": "diagnostics",
+      "chrome": "chrome",
+      "conexion": "connection"
+    },
+    "TaskStatus (task.status)": {
+      "pendiente": "pending",
+      "en_curso": "running",
+      "completada": "completed",
+      "error": "error"
+    },
+    "WorkItem.type (runner claim)": {
+      "busqueda": "search",
+      "candidatura": "application",
+      "tarea": "task"
+    },
+    "Requirement.status": {
+      "cumple": "met",
+      "en_perfil": "in_profile",
+      "parcial": "partial",
+      "falta": "missing"
+    },
+    "Requirement.impact": {
+      "alto": "high",
+      "medio": "medium",
+      "bajo": "low"
+    },
+    "RecommendedPortal.access": {
+      "abierto": "open",
+      "limitado": "limited",
+      "sin_comprobar": "unchecked"
+    },
+    "Diagnostics.os": {
+      "linux": "linux",
+      "windows": "windows",
+      "macos": "macos"
+    },
+    "GeneratedCv.language": {
+      "es": "es",
+      "en": "en"
+    },
+    "Section.key": {
+      "contacto": "contact",
+      "resumen": "summary",
+      "experiencia": "experience",
+      "proyectos": "projects",
+      "habilidades": "skills",
+      "educacion": "education",
+      "certificaciones": "certifications",
+      "idiomas": "languages"
+    },
+    "Section.column": {
+      "principal": "main",
+      "lateral": "sidebar"
+    },
+    "Design.sidebar_side": {
+      "izquierda": "left",
+      "derecha": "right"
+    },
+    "Design.font": {
+      "sans": "sans",
+      "serif": "serif"
+    },
+    "Preferences.language (new)": {
+      "en": "en",
+      "es": "es"
+    },
+    "Job.id prefix for evaluated jobs": {
+      "evaluacion-{key}": "evaluation-{key}"
+    }
+  },
+  "data_files": {
+    "_dir": "data dir unchanged: ~/.local/share/job-hunter/data, %LOCALAPPDATA%\\JobHunter\\data, ~/Library/Application Support/JobHunter/data, ./data (Docker)",
+    "preferences.json": "preferences.json",
+    "results.json": "results.json",
+    "run.json": "run.json",
+    "applications.json": "applications.json",
+    "tasks.json": "tasks.json",
+    "cvs.json": "cvs.json",
+    "cvs/": "cvs/",
+    "cvs/{id}.pdf": "cvs/{id}.pdf",
+    "profile.md": "profile.md",
+    "profile.anterior.md": "profile.previous.md",
+    "plantilla.pdf": "template.pdf",
+    "plantilla.json": "template.json",
+    "navegador.json": "browser.json",
+    "ia-externa.json": "external-ai.json",
+    ".results.* (temp file)": ".results.*",
+    "{data}.anterior-YYYYmmdd-HHMMSS (backup after import)": "{data}.previous-YYYYmmdd-HHMMSS",
+    ".importando-* (temp dir during import)": ".importing-*"
+  },
+  "runtime_files": {
+    "_dir": "runtime dir unchanged: <home>/runtime (launcher) or .runtime (Docker mode)",
+    "runner-token": "runner-token",
+    "worker.lock": "worker.lock",
+    "worker.log": "worker.log",
+    "detener": "stop",
+    "programa.lock": "launcher.lock",
+    "programa.log": "launcher.log",
+    "programa.anterior.log": "launcher.previous.log",
+    "cerrar": "close",
+    "version": "version",
+    "ventana.lock": "window.lock",
+    "ventana/ (browser profile of the app window)": "window-profile/",
+    "venv/": "venv/",
+    "venv/instalado.txt": "venv/installed.txt",
+    "last-run/": "last-run/",
+    "last-task/": "last-task/",
+    "last-apply/": "last-apply/",
+    "<run dir>/prompt.md": "prompt.md",
+    "<run dir>/output.json": "output.json",
+    "<run dir>/events.jsonl": "events.jsonl",
+    "<run dir>/stderr.log": "stderr.log",
+    "<run dir>/workdir/": "workdir/",
+    "<run dir>/cv/": "cv/",
+    "<run dir>/entrada.jsonl": "input.jsonl",
+    "<run dir>/esquema.json": "schema.json",
+    "<run dir>/plantilla-{n}.png": "template-{n}.png",
+    "~/snap/chromium/common/job-hunter": "~/snap/chromium/common/job-hunter"
+  },
+  "api_routes": {
+    "PUT /api/preferences/portales": "PUT /api/preferences/portals",
+    "PUT /api/preferences/empresas": "PUT /api/preferences/companies",
+    "PUT /api/preferences/proveedor": "PUT /api/preferences/provider",
+    "PUT /api/cvs/{cv_id}/principal": "PUT /api/cvs/{cv_id}/primary",
+    "DELETE /api/evaluations/{oferta_id}": "DELETE /api/evaluations/{job_id}",
+    "DELETE /api/applications/{oferta_id}": "DELETE /api/applications/{job_id}",
+    "PATCH /api/applications/{oferta_id}": "PATCH /api/applications/{job_id}",
+    "(new)": "PUT /api/preferences/language",
+    "_unchanged": [
+      "/api/health",
+      "/api/installation",
+      "/api/installation/import",
+      "/api/installation/open-link",
+      "/api/preferences",
+      "/api/external-ai",
+      "/api/cvs",
+      "/api/cvs/{cv_id}/pdf",
+      "/api/cvs/{cv_id}",
+      "/api/template",
+      "/api/template/pdf",
+      "/api/browser",
+      "/api/profile",
+      "/api/profile/interview/save",
+      "/api/profile/draft/save",
+      "/api/profile/draft",
+      "/api/profile/interview",
+      "/api/tasks",
+      "/api/improvements",
+      "/api/improvements/save",
+      "/api/results",
+      "/api/search",
+      "/api/applications",
+      "/api/applications/batch",
+      "/api/applications/approve",
+      "/api/runner/claim",
+      "/api/runner/events",
+      "/api/runner/finish"
+    ]
+  },
+  "http_headers": {
+    "X-Nombre (uploaded PDF name, POST /api/cvs and PUT /api/template)": "X-File-Name"
+  },
+  "url_params": {
+    "?ventana (app opened in its own window; set by runner/window.py, read by frontend main.tsx)": "?window"
+  },
+  "browser_storage_keys": {
+    "sessionStorage 'entrevista:{ronda}'": "'interview:{round}'",
+    "localStorage 'mejora:objetivo'": "'improvement:target'"
+  },
+  "env_vars": {
+    "JOB_HUNTER_PUERTO": "JOB_HUNTER_PORT",
+    "JOB_HUNTER_NAVEGADOR": "JOB_HUNTER_BROWSER",
+    "_unchanged": [
+      "JOB_HUNTER_HOME",
+      "JOB_HUNTER_DATA_DIR",
+      "JOB_HUNTER_RUNTIME_DIR",
+      "JOB_HUNTER_RUN_DIR",
+      "JOB_HUNTER_API",
+      "JOB_HUNTER_WEB",
+      "JOB_HUNTER_TIMEOUT",
+      "RUNNER_TOKEN_FILE",
+      "DATA_DIR",
+      "HOST_UID",
+      "HOST_GID"
+    ]
+  },
+  "cli": {
+    "launcher.py (was programa.py; also /usr/bin/job-hunter, .desktop files, NSIS shortcuts, prerm/install scripts)": {
+      "abrir": "open",
+      "cerrar": "close",
+      "importar": "import",
+      "ventana": "window",
+      "servir": "serve",
+      "--navegador": "--browser",
+      "--sin-navegador": "--no-browser",
+      "--escritorio": "--desktop",
+      "--sustituir": "--replace",
+      "CARPETA (metavar)": "FOLDER"
+    },
+    "job_hunter.py (start.sh, stop.sh)": {
+      "iniciar": "start",
+      "detener": "stop"
+    },
+    "runner/worker.py": {
+      "--con-padre": "--with-parent"
+    },
+    "runner/agent.py (was agente.py; argv built by worker.py)": {
+      "buscar": "search",
+      "tarea": "task",
+      "candidatura": "apply"
+    },
+    "installers/build.py": {
+      "deb": "deb",
+      "arch": "arch",
+      "windows": "windows"
+    },
+    "tests/windows/run_tests.py": {
+      "--agentes": "--agents",
+      "--chrome": "--chrome"
+    },
+    "tests/windows/launcher.ps1": {
+      "param $Orden": "$Command"
+    },
+    "prerm / job-hunter.install pkill pattern": {
+      "/usr/share/job-hunter/programa.py servir": "/usr/share/job-hunter/launcher.py serve"
+    }
+  },
+  "runner_protocol": {
+    "_about": "Line markers printed by agent.py / cli.py / api.py, relayed by worker.py to the backend and parsed by the frontend (SearchFlow, ChooseChromeNotice) and backend.",
+    "FASE: FILTRANDO (printed by the AI, see prompts/agent-prompt.md)": "PHASE: FILTERING",
+    "RESULTADO: {json}": "RESULT: {json}",
+    "ERROR: {reason}": "ERROR: {reason}",
+    "[inicio]": "[start]",
+    "[aviso]": "[warning]",
+    "[buscar]": "[search]",
+    "[abrir]": "[open]",
+    "[espera]": "[wait]",
+    "[elegir]": "[choose]",
+    "[chrome]": "[chrome]",
+    "[agente]": "[agent]",
+    "[stderr]": "[stderr]",
+    "[resumen]": "[summary]",
+    "[fin]": "[done]",
+    "[uso]": "[usage]",
+    "[validación] (written by backend store)": "[validation]"
+  },
+  "mcp_and_tools": {
+    "MCP server name 'espera' (runner/wait_mcp.py, cli.py --mcp-config / codex mcp_servers.espera)": "wait",
+    "MCP tool 'esperar'": "wait",
+    "allowed tool id mcp__espera__esperar": "mcp__wait__wait",
+    "codex item.tool == 'esperar'": "wait",
+    "external AI function tool 'abrir_pagina' (runner/api.py, prompts/api-prompt.md)": "open_page",
+    "external AI function tool 'confirmar' (connection test)": "confirm",
+    "response_format json_schema name 'respuesta'": "response"
+  },
+  "prompt_blocks": {
+    "_about": "XML-like blocks agent.py appends to prompts; prompts/*.md refer to them by name.",
+    "<perfil>": "<profile>",
+    "<cv.pdf>": "<cv.pdf>",
+    "<preferences.json>": "<preferences.json>",
+    "<ya_aplicadas>": "<already_applied>",
+    "<oferta>": "<job>",
+    "<requisitos_de_la_oferta>": "<job_requirements>",
+    "<texto_de_la_oferta>": "<job_text>",
+    "<busca>": "<search_criteria>",
+    "<ofertas>": "<jobs>",
+    "<borrador>": "<draft>",
+    "<respuestas>": "<answers>",
+    "<cv id=\"...\">": "<cv id=\"...\">",
+    "<plantilla paginas_en_imagen=\"N\">": "<template pages_as_images=\"N\">",
+    "<chrome_elegido_por_el_usuario>": "<user_chosen_chrome>",
+    "<esquema> (runner/api.py)": "<schema>",
+    "ofertas_por_mejorar() extra keys sent in <jobs>": {
+      "compatibilidad_previa": "previous_match",
+      "requisitos": "requirements"
+    }
+  },
+  "shared_python_names": {
+    "_about": "Module-level names used across areas (launchers, tests, other modules). Same-file private helpers are free to rename.",
+    "runner/system.py (was sistema.py)": {
+      "WINDOWS": "WINDOWS",
+      "ROOT": "ROOT",
+      "RUNTIME": "RUNTIME",
+      "DATA": "DATA",
+      "CANDADO": "WORKER_LOCK",
+      "PARADA": "STOP_FILE",
+      "salida_utf8": "utf8_output",
+      "es_root": "is_root",
+      "bloquear": "try_lock",
+      "ejecutor_en_marcha": "runner_running",
+      "grupo_propio": "own_process_group",
+      "matar_arbol": "kill_tree"
+    },
+    "runner/startup.py (was arranque.py)": {
+      "ErrorDeArranque": "StartupError",
+      "esperar": "wait_until",
+      "responde": "is_responding",
+      "preparar_token": "ensure_token",
+      "python_con": "python_with",
+      "lanzar_aparte": "spawn_detached"
+    },
+    "runner/data_import.py (was importar.py)": {
+      "importar": "import_data",
+      "importar(carpeta, destino, sustituir)": "import_data(folder, target, replace)"
+    },
+    "runner/window.py (was ventana.py)": {
+      "CANDADO_VENTANA": "WINDOW_LOCK",
+      "motor": "find_browser",
+      "abrir_ventana": "open_window",
+      "ventana_abierta": "is_window_open"
+    },
+    "runner/cli.py and runner/api.py (same interface, chosen by agent.py)": {
+      "Fallo": "Failure",
+      "comprobar": "check",
+      "lanzar": "run",
+      "web_limitada": "limited_web",
+      "web_abierta": "open_web",
+      "sin_web": "no_web",
+      "lanzar(proveedor, prompt, esquema, run_dir, extra, modelo, imagenes)": "run(provider, prompt, schema, run_dir, extra, model, images)"
+    },
+    "runner/cli.py": {
+      "localizar": "locate",
+      "comprobar_modelo": "check_model",
+      "diagnostico": "diagnose",
+      "ha_usado": "used_tool",
+      "una_linea": "one_line",
+      "entorno": "clean_env",
+      "SESION": "LOGIN_CHECKS",
+      "PAQUETES": "NPM_SCOPES",
+      "ESPERA": "WAIT_SERVER",
+      "ESPERANDO": "WAITING",
+      "ELIGE_CHROME": "CHOOSE_CHROME",
+      "CHROME": "CHROME",
+      "_parrafos": "_paragraphs",
+      "_registro_claude": "_claude_log",
+      "_registro_codex": "_codex_log",
+      "_REGISTRO": "_LOGGERS"
+    },
+    "runner/api.py": {
+      "CONFIG": "CONFIG",
+      "configuracion": "load_config",
+      "probar": "test_connection",
+      "errores": "schema_errors",
+      "extraer": "extract_json",
+      "NoAdmitido": "Rejected",
+      "ABRIR": "OPEN_PAGE_TOOL"
+    },
+    "runner/web.py": {
+      "Web": "Web",
+      "NoDisponible": "Unavailable",
+      "AGENTE": "USER_AGENT",
+      "limpiar": "clean_url",
+      "Web.ha_visto": "Web.has_seen",
+      "Web.abrir": "Web.open",
+      "Web.abiertas": "Web.pages_opened"
+    },
+    "runner/pdf.py": {
+      "texto": "extract_text",
+      "imagenes": "render_pages"
+    },
+    "runner/worker.py": {
+      "AGENTE": "AGENT_CMD",
+      "main": "main",
+      "Backend": "Backend",
+      "Backend.finalizar": "Backend.finish",
+      "MARCA_FILTRANDO": "FILTERING_MARKER",
+      "MARCA_RESULTADO": "RESULT_MARKER"
+    },
+    "runner/agent.py (was agente.py)": {
+      "main": "main",
+      "ORDENES": "COMMANDS",
+      "buscar": "search",
+      "tarea": "task",
+      "candidatura": "apply",
+      "PROMPTS": "PROMPTS",
+      "ESQUEMAS": "SCHEMAS",
+      "instrucciones": "load_prompt",
+      "NAVEGADOR": "BROWSER_FILE"
+    },
+    "launcher.py (was programa.py; tests read its module globals)": {
+      "carpeta_del_usuario": "app_home_dir",
+      "CASA": "APP_HOME",
+      "PUERTO": "PORT",
+      "URL": "URL",
+      "LOCAL": "LOCAL_URL",
+      "CANDADO": "LOCK",
+      "CIERRE": "CLOSE_FILE",
+      "REGISTRO": "LOG",
+      "MARCA": "VERSION_FILE",
+      "abrir": "open_app",
+      "cerrar": "close_app",
+      "importar_datos": "import_data",
+      "ventana": "window",
+      "servir": "serve",
+      "en_marcha": "is_running",
+      "con_trabajos": "has_work"
+    },
+    "job_hunter.py": {
+      "iniciar": "start",
+      "detener": "stop",
+      "REGISTRO": "LOG"
+    },
+    "backend/app/persistence.py (was archivos.py)": {
+      "Conflicto": "Conflict",
+      "ahora": "now",
+      "escribir": "write_atomic",
+      "escribir_json": "write_json"
+    },
+    "backend/app/documents.py (was documentos.py)": {
+      "Documentos": "Documents",
+      "MAX_CVS": "MAX_CVS"
+    },
+    "backend/app/cv_pdf.py": {
+      "crear_html": "render_html",
+      "crear_pdf": "render_pdf"
+    },
+    "backend/app/web.py": {
+      "CABECERAS": "HEADERS",
+      "servir_web": "serve_web"
+    },
+    "backend/app/main.py": {
+      "create_app": "create_app",
+      "create_app(data_dir, token, puerto, importar, abrir_enlace)": "create_app(data_dir, token, port, import_data, open_link)",
+      "desde_entorno (uvicorn factory in backend/Dockerfile)": "from_env",
+      "ANFITRIONES": "ALLOWED_HOSTS"
+    },
+    "backend/app/store.py": {
+      "Store": "Store",
+      "RUNNER_CONECTADO_S": "RUNNER_CONNECTED_S",
+      "RUNNER_PERDIDO_S": "RUNNER_LOST_S",
+      "BUENA_OFERTA": "GOOD_MATCH",
+      "MAX_COMPARACIONES": "MAX_AUTO_COMPARISONS"
+    },
+    "backend/app/models.py": {
+      "Proveedor": "Provider",
+      "Modalidad": "WorkMode",
+      "Nivel": "ExperienceLevel",
+      "Texto": "Text",
+      "TextoLargo": "LongText",
+      "ListaTexto": "TextList",
+      "Dominio": "Domain",
+      "normalizar_dominio": "normalize_domain",
+      "Portal": "Portal",
+      "Portales": "Portals",
+      "LINKEDIN": "LINKEDIN",
+      "Empresa": "Company",
+      "Empresas": "Companies",
+      "Modelo": "ModelName",
+      "ModeloApi": "ApiModelName",
+      "ModelosClaude": "ClaudeModels",
+      "ModelosCodex": "CodexModels",
+      "ModelosApi": "ApiModels",
+      "Modelos": "Models",
+      "TipoBusqueda": "SearchType",
+      "PreferenciasGuardadas": "SavedPreferences",
+      "PreferenciasGuardadas.modelo(uso)": "SavedPreferences.model_for(use)",
+      "Preferences": "Preferences",
+      "PREFERENCIAS_INICIALES": "INITIAL_PREFERENCES",
+      "id_de_publicacion": "post_id",
+      "url_de_oferta": "job_url",
+      "url_copiada": "pasted_url",
+      "clave_de_oferta": "job_key",
+      "Oferta": "Job",
+      "EstadoManual": "ManualStatus",
+      "TextoIA": "AiText",
+      "TextoIAObligatorio": "RequiredAiText",
+      "Porcentaje": "Percentage",
+      "Preparacion": "ApplyReport",
+      "TipoTarea": "TaskType",
+      "MAX_PERFIL": "MAX_PROFILE",
+      "Respuesta": "Answer",
+      "Pregunta": "Question",
+      "Entrevista": "InterviewRound",
+      "PerfilDeCv": "CvProfile",
+      "RequisitoPendiente": "Gap",
+      "OfertaMejorada": "ImprovedJob",
+      "MejoraDePerfil": "ProfileImprovement",
+      "PortalRecomendado": "RecommendedPortal",
+      "Agente": "AgentStatus",
+      "Diagnostico": "Diagnostics",
+      "direccion_de_api": "api_base_url",
+      "ConexionApi": "ApiConnection",
+      "ConexionProbada": "ConnectionTest",
+      "ChromeConectado": "ConnectedChrome",
+      "Escaneo": "PortalScan",
+      "EmpresaRecomendada": "RecommendedCompany",
+      "EscaneoEmpresas": "CompanyScan",
+      "CvComparado": "CvMatch",
+      "Requisito": "Requirement",
+      "Analisis": "Analysis",
+      "fecha_o_nada": "date_or_none",
+      "DatosOferta": "JobDetails",
+      "Evaluacion": "Evaluation",
+      "Evaluacion.como_oferta": "Evaluation.as_job",
+      "Omision": "Omission",
+      "Mejora": "ReviewImprovement",
+      "Revision": "Review",
+      "Experiencia": "Experience",
+      "Proyecto": "Project",
+      "Habilidades": "SkillGroup",
+      "Formacion": "Education",
+      "ClaveSeccion": "SectionKey",
+      "Seccion": "Section",
+      "Diseno": "Design",
+      "CvGenerado": "GeneratedCv",
+      "motivo_descarte": "rejection_reason",
+      "YaAplicadas": "AlreadyApplied",
+      "validar_ofertas": "validate_jobs",
+      "Language": "Literal['en','es'] (preferences.language)"
+    },
+    "backend/app/migration.py (new)": {
+      "migrate_data_dir(data_dir, *, backup=True) -> bool": "converts old Spanish-format data in place (files, keys, enum values); backup copy goes to <data_dir>/../backup-before-english-<timestamp>; no backup for folders named .importing-* or backup=False; idempotent; Store calls it on open; runner/data_import.py calls it on the staging copy",
+      "BACKUP_PREFIX": "backup-before-english-"
+    },
+    "backend/app/store.py (method names, English)": {
+      "preferences/save_preferences/save_portals/save_companies/save_provider/save_language": "",
+      "import_data(copy)": "was importar",
+      "start_search": "was iniciar",
+      "claim": "was reclamar",
+      "record_events": "was registrar",
+      "finish": "was finalizar",
+      "prepare_applications": "was preparar",
+      "approve_cvs": "was aprobar_cv",
+      "remove_from_queue": "was quitar_de_la_cola",
+      "set_status": "was cambiar_estado",
+      "create_task": "was crear_tarea",
+      "improve": "was mejorar",
+      "finish_improvement": "was terminar_mejora",
+      "discard_improvement": "was descartar_mejora"
+    }
+  },
+  "frontend_types": {
+    "types.ts": {
+      "Proveedor": "Provider",
+      "Agente": "Agent",
+      "Modalidad": "WorkMode",
+      "Nivel": "ExperienceLevel",
+      "Uso": "ModelUse",
+      "Modelos": "Models",
+      "TipoBusqueda": "SearchType",
+      "Portal": "Portal",
+      "Empresa": "Company",
+      "Preferences": "Preferences",
+      "Oferta": "Job",
+      "Resultados": "Results",
+      "Estado": "SearchStatus",
+      "Busqueda": "Search",
+      "EstadoBusqueda": "SearchState",
+      "EstadoManual": "ManualStatus",
+      "EstadoPropuesta": "ApplicationStatus",
+      "Propuesta": "Application",
+      "Cv": "Cv",
+      "Plantilla": "Template",
+      "Analisis": "Analysis",
+      "Revision": "Review",
+      "TareaBase": "TaskBase",
+      "Pregunta": "Question",
+      "Respuesta": "Answer",
+      "Ronda": "InterviewRound",
+      "PortalRecomendado": "RecommendedPortal",
+      "Escaneo": "PortalScan",
+      "EmpresaRecomendada": "RecommendedCompany",
+      "EscaneoEmpresas": "CompanyScan",
+      "Evaluacion": "Evaluation",
+      "OfertaMejorada": "ImprovedJob",
+      "Diagnostico": "Diagnostics",
+      "IaExterna": "ExternalAi",
+      "Tarea": "Task",
+      "TareaAnalisis": "AnalysisTask",
+      "TareaRevision": "ReviewTask",
+      "TareaCv": "CvTask",
+      "TareaEntrevista": "InterviewTask",
+      "TareaPerfil": "ProfileTask",
+      "TareaMejora": "ImprovementTask",
+      "TareaPortales": "PortalsTask",
+      "TareaEmpresas": "CompaniesTask",
+      "TareaEvaluacion": "EvaluationTask",
+      "TareaDiagnostico": "DiagnosticsTask",
+      "TareaChrome": "ChromeTask",
+      "TareaConexion": "ConnectionTask",
+      "NuevaTarea": "NewTask",
+      "ParejaCv": "JobCvPair",
+      "OpcionesLote": "BatchOptions",
+      "tareaActiva": "isTaskActive",
+      "enPreparacion": "isInPreparation",
+      "cvSugerido": "suggestedCv",
+      "escaneoAntiguo": "isScanOutdated",
+      "estaActiva": "isSearchActive",
+      "COMPATIBILIDAD_BAJA": "LOW_MATCH",
+      "MAX_MEJORA": "MAX_IMPROVEMENT_JOBS",
+      "ESTADOS_PROPUESTA": "APPLICATION_STATUSES",
+      "PROVEEDORES": "PROVIDERS",
+      "USOS": "MODEL_USES",
+      "MODELOS": "MODELS",
+      "RECOMENDADOS": "RECOMMENDED_MODELS",
+      "TIPOS_BUSQUEDA": "SEARCH_TYPES",
+      "MODALIDADES": "WORK_MODES",
+      "NIVELES": "EXPERIENCE_LEVELS"
+    },
+    "api.ts": {
+      "api": "api",
+      "pedir (internal)": "request",
+      "URL_PLANTILLA": "TEMPLATE_URL",
+      "urlCv": "cvUrl",
+      "mensaje": "errorMessage",
+      "api.abrirEnlace": "api.openLink",
+      "api.instalacion": "api.installation",
+      "api.importar": "api.importData",
+      "api.navegador": "api.browser",
+      "api.olvidarNavegador": "api.forgetBrowser",
+      "api.preferencias": "api.preferences",
+      "api.guardarPreferencias": "api.savePreferences",
+      "api.guardarPortales": "api.savePortals",
+      "api.guardarEmpresas": "api.saveCompanies",
+      "api.guardarProveedor": "api.saveProvider",
+      "(new) api.saveLanguage": "api.saveLanguage",
+      "api.iaExterna": "api.externalAi",
+      "api.guardarIaExterna": "api.saveExternalAi",
+      "api.quitarIaExterna": "api.removeExternalAi",
+      "api.cvs": "api.cvs",
+      "api.subirCv": "api.uploadCv",
+      "api.plantilla": "api.template",
+      "api.subirPlantilla": "api.uploadTemplate",
+      "api.quitarPlantilla": "api.removeTemplate",
+      "api.hacerPrincipal": "api.makePrimary",
+      "api.quitarCv": "api.removeCv",
+      "api.perfil": "api.profile",
+      "api.guardarPerfil": "api.saveProfile",
+      "api.guardarEntrevista": "api.saveInterview",
+      "api.descartarEntrevista": "api.discardInterview",
+      "api.guardarBorrador": "api.saveDraft",
+      "api.descartarBorrador": "api.discardDraft",
+      "api.tareas": "api.tasks",
+      "api.crearTarea": "api.createTask",
+      "api.mejorar": "api.improve",
+      "api.terminarMejora": "api.finishImprovement",
+      "api.descartarMejora": "api.discardImprovement",
+      "api.quitarEvaluacion": "api.removeEvaluation",
+      "api.estado": "api.searchState",
+      "api.buscar": "api.startSearch",
+      "api.propuestas": "api.applications",
+      "api.prepararPropuesta": "api.prepareApplication",
+      "api.prepararVarias": "api.prepareApplications",
+      "api.aprobarCv": "api.approveCvs",
+      "api.quitarDeLaCola": "api.removeFromQueue",
+      "api.cambiarPropuesta": "api.setApplicationStatus",
+      "api.resultados": "api.results"
+    },
+    "components (exported names, file = component name)": {
+      "Ajustes": "Settings",
+      "dominioDe (Ajustes.tsx)": "domainOf",
+      "AnalisisOferta": "JobAnalysis",
+      "AvisoElegirChrome": "ChooseChromeNotice",
+      "BorradorPerfil": "ProfileDraft",
+      "ComoAplicar": "HowToApply",
+      "ConexionIa": "AiConnection",
+      "Configuracion": "SearchConfig",
+      "DialogoAplicar": "ApplyDialog",
+      "Documentos": "Documents",
+      "Empresas": "Companies",
+      "Entrevista": "Interview",
+      "Formulario (Entrevista.tsx)": "InterviewForm",
+      "EstadoTarea": "TaskStatus",
+      "Evaluar": "Evaluate",
+      "Flujo": "SearchFlow",
+      "ListaTexto": "TextList",
+      "Mejora": "Improvement",
+      "Navegador": "Browser",
+      "Opciones": "Options",
+      "PrimerosPasos": "GettingStarted",
+      "Progreso": "Progress",
+      "Propuestas": "Applications",
+      "Resultados": "Results",
+      "RevisionCv": "CvReview",
+      "SelectorCv": "CvSelector",
+      "SelectorModelos": "ModelSelector",
+      "TarjetaOferta": "JobCard",
+      "formatearSalario (TarjetaOferta.tsx)": "formatSalary"
+    }
+  },
+  "cross_area_notes": [
+    "Existing installs hold data written with the Spanish names (data_files, json_keys, enum_values; applications.json embeds full Job objects, tasks.json embeds results, run.json embeds preferences). Without a one-time, schema-aware migration on backend startup and in data import (runner/data_import.py), current users lose their data or fail validation. The migration must use the per-context json_keys above, not a flat word replacement.",
+    "Upgrading a running old version: the new launcher detects a running copy through the runtime lock and asks it to close through the close file. An old copy uses programa.lock and cerrar, so the new launcher should also check/touch those legacy names, or it reports the port as busy. The Windows installer checks for $INSTDIR\\programa.py and runs 'programa.py cerrar' before replacing files, and must keep doing so for the old name.",
+    "Task type values are also file stems: runner/<type>.schema.json and prompts/<type>-prompt.md. agent.py checks the type against [a-z]+, so no underscores or dashes in TaskType values.",
+    "AlreadyApplied ignores placeholder company names ('confidencial', 'empresaconfidencial', 'empresanoindicada'). If the 'Empresa no indicada' placeholder in Evaluation.as_job becomes English, add its simplified form (e.g. 'companynotstated', 'confidential') and keep the Spanish ones because portals still publish Spanish text.",
+    "Keep unchanged: runner/web.py Accept-Language 'es,en;q=0.7' and User-Agent 'JobHunter/1.0' (portal-facing behaviour), CV section titles per CV language in cv_pdf.py, the CV attachment name 'CV {name}.pdf', data/runtime dir locations, app name, '--class=job-hunter'."
+  ]
+}

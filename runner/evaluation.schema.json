@@ -1,0 +1,87 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "error",
+    "job"
+  ],
+  "properties": {
+    "error": {
+      "type": "string",
+      "description": "Empty if the job posting could be read"
+    },
+    "job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "company",
+        "location",
+        "work_mode",
+        "min_salary",
+        "max_salary",
+        "posted_date",
+        "technologies",
+        "how_to_apply",
+        "active"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "company": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "work_mode": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "remote",
+            "hybrid",
+            "onsite",
+            null
+          ]
+        },
+        "min_salary": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "max_salary": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "posted_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "YYYY-MM-DD"
+        },
+        "technologies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "how_to_apply": {
+          "type": "string"
+        },
+        "active": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

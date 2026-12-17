@@ -1,7 +1,7 @@
-"""IA externa con una API compatible con la de OpenAI: un servicio de pago o un modelo en este equipo.
+"""External AI with an OpenAI-compatible API: a paid service or a model on this machine.
 
-Ofrece las mismas funciones que `cli.py`. Aquí no hay un agente que traiga sus herramientas: la única
-que recibe el modelo, y solo en los trabajos que consultan la web, es `abrir_pagina`.
+Offers the same functions as `cli.py`. There is no agent here to bring its own tools: the only one
+the model gets, and only in jobs that browse the web, is `open_page`.
 """
 
 import base64
@@ -15,324 +15,324 @@ from pathlib import Path
 from typing import Any
 
 import web
-from cli import ESPERANDO, Fallo, _parrafos, una_linea
-from sistema import DATA, ROOT
+from cli import WAITING, Failure, _paragraphs, one_line
+from system import DATA, ROOT
 
-CONFIG = DATA / "ia-externa.json"
-MAX_PAGINAS = 40  # cada una se reenvía en las llamadas siguientes: limita el gasto
-MAX_CORRECCIONES = 2
-ESPERA_LLAMADA_S = 600
-ABRIR = {
+CONFIG = DATA / "external-ai.json"
+MAX_PAGES = 40  # each one is resent in later calls: this caps the cost
+MAX_CORRECTIONS = 2
+CALL_TIMEOUT_S = 600
+OPEN_PAGE_TOOL = {
     "type": "function",
     "function": {
-        "name": "abrir_pagina",
-        "description": "Abre una página web pública y devuelve su texto con los enlaces.",
+        "name": "open_page",
+        "description": "Opens a public web page and returns its text with the links.",
         "parameters": {
             "type": "object",
             "required": ["url"],
             "properties": {
-                "url": {"type": "string", "description": "Dirección completa, con https://"},
-                "parte": {"type": "integer", "description": "Para seguir leyendo una página larga: 2, 3…"},
+                "url": {"type": "string", "description": "Full address, including https://"},
+                "part": {"type": "integer", "description": "To keep reading a long page: 2, 3…"},
             },
         },
     },
 }
 
 
-def configuracion() -> dict[str, str]:
+def load_config() -> dict[str, str]:
     try:
-        datos = json.loads(CONFIG.read_text("utf-8"))
-        return {"direccion": datos["direccion"], "modelo": datos["modelo"], "clave": datos.get("clave") or ""}
+        data = json.loads(CONFIG.read_text("utf-8"))
+        return {"base_url": data["base_url"], "model": data["model"], "api_key": data.get("api_key") or ""}
     except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise Fallo("No hay ninguna IA externa configurada. Añádela en «Ajustes».") from exc
+        raise Failure("No external AI is configured. Add one in Settings.") from exc
 
 
-def comprobar(_: str = "api") -> None:
-    configuracion()
+def check(_: str = "api") -> None:
+    load_config()
 
 
-# --- Acceso a la web, con las mismas funciones que cli.py ----------------------------
+# --- Web access, with the same functions as cli.py -------------------------------------
 
 
-def web_limitada(_: str, dominios: Iterable[str]) -> web.Web:
-    return web.Web(dominios)
+def limited_web(_: str, domains: Iterable[str]) -> web.Web:
+    return web.Web(domains)
 
 
-def web_abierta(_: str) -> web.Web:
+def open_web(_: str) -> web.Web:
     return web.Web(None)
 
 
-def sin_web(_: str) -> None:
+def no_web(_: str) -> None:
     return None
 
 
-# --- Llamadas ------------------------------------------------------------------------
+# --- Calls -----------------------------------------------------------------------------
 
 
-class NoAdmitido(Fallo):
-    """El servicio rechaza el contenido de la petición (400 o 422)."""
+class Rejected(Failure):
+    """The service rejects the content of the request (400 or 422)."""
 
 
-class _SinRedirecciones(urllib.request.HTTPRedirectHandler):
-    """Una redirección reenviaría la clave y los datos a otra dirección."""
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    """A redirect would resend the key and the data to another address."""
 
     def redirect_request(self, *_: Any) -> None:
         return None
 
 
-_ABRIDOR = urllib.request.build_opener(_SinRedirecciones)
+_OPENER = urllib.request.build_opener(_NoRedirects)
 
 
-def _motivo(exc: urllib.error.HTTPError) -> str:
-    cuerpo = exc.read(20_000).decode("utf-8", "replace")
+def _reason(exc: urllib.error.HTTPError) -> str:
+    body = exc.read(20_000).decode("utf-8", "replace")
     try:
-        datos = json.loads(cuerpo)
-        datos = datos[0] if isinstance(datos, list) else datos
-        error = datos.get("error", datos)
-        cuerpo = error.get("message") or cuerpo if isinstance(error, dict) else error
+        data = json.loads(body)
+        data = data[0] if isinstance(data, list) else data
+        error = data.get("error", data)
+        body = error.get("message") or body if isinstance(error, dict) else error
     except (ValueError, AttributeError, IndexError):
         pass
-    return una_linea(cuerpo)[:400]
+    return one_line(body)[:400]
 
 
-def _llamar(config: dict[str, str], cuerpo: dict) -> dict:
-    """Una respuesta del modelo. Espera y reintenta si el servicio está saturado."""
-    cabeceras = {"Content-Type": "application/json", "User-Agent": web.AGENTE}
-    if config["clave"]:
-        cabeceras["Authorization"] = f"Bearer {config['clave']}"
-    peticion = urllib.request.Request(
-        f"{config['direccion']}/chat/completions", json.dumps(cuerpo).encode(), cabeceras
+def _call(config: dict[str, str], body: dict) -> dict:
+    """One model response. Waits and retries if the service is overloaded."""
+    headers = {"Content-Type": "application/json", "User-Agent": web.USER_AGENT}
+    if config["api_key"]:
+        headers["Authorization"] = f"Bearer {config['api_key']}"
+    request = urllib.request.Request(
+        f"{config['base_url']}/chat/completions", json.dumps(body).encode(), headers
     )
-    for intento in range(4):
+    for attempt in range(4):
         try:
-            with _ABRIDOR.open(peticion, timeout=ESPERA_LLAMADA_S) as respuesta:
-                datos = json.loads(respuesta.read())
-            if isinstance(datos, dict) and datos.get("error"):  # algunos servicios responden 200 con un error
-                raise Fallo(f"La IA externa devolvió un error: {una_linea(datos['error'])[:400]}")
-            if not isinstance(datos["choices"][0]["message"], dict):
+            with _OPENER.open(request, timeout=CALL_TIMEOUT_S) as response:
+                data = json.loads(response.read())
+            if isinstance(data, dict) and data.get("error"):  # some services answer 200 with an error
+                raise Failure(f"The external AI returned an error: {one_line(data['error'])[:400]}")
+            if not isinstance(data["choices"][0]["message"], dict):
                 raise TypeError
-            return datos
+            return data
         except urllib.error.HTTPError as exc:
-            motivo = _motivo(exc)
-            if config["clave"]:
-                motivo = motivo.replace(config["clave"], "***")
+            reason = _reason(exc)
+            if config["api_key"]:
+                reason = reason.replace(config["api_key"], "***")
             if exc.code in (400, 422):
-                raise NoAdmitido(f"La IA externa rechazó la petición: {motivo}") from exc
+                raise Rejected(f"The external AI rejected the request: {reason}") from exc
             if exc.code in (401, 403):
-                raise Fallo(f"La IA externa no acepta la clave o no da acceso al modelo: {motivo}") from exc
+                raise Failure(f"The external AI does not accept the key or does not give access to the model: {reason}") from exc
             if exc.code == 404:
-                raise Fallo(f"La dirección o el modelo no existen en la IA externa: {motivo}") from exc
-            if (exc.code != 429 and exc.code < 500) or intento == 3:
-                raise Fallo(f"La IA externa respondió con un error {exc.code}: {motivo}") from exc
-            print(f"[espera] La IA externa respondió {exc.code}: pausa de {10 * (intento + 1)} segundos")
-            time.sleep(10 * (intento + 1))
+                raise Failure(f"The address or the model does not exist on the external AI: {reason}") from exc
+            if (exc.code != 429 and exc.code < 500) or attempt == 3:
+                raise Failure(f"The external AI answered with error {exc.code}: {reason}") from exc
+            print(f"[wait] The external AI answered {exc.code}: pausing for {10 * (attempt + 1)} seconds")
+            time.sleep(10 * (attempt + 1))
         except (ValueError, KeyError, IndexError, TypeError) as exc:
-            raise Fallo("La dirección no responde como una API compatible con la de OpenAI.") from exc
+            raise Failure("The address does not respond like an OpenAI-compatible API.") from exc
         except OSError as exc:
-            raise Fallo(f"No se puede conectar con la IA externa: {getattr(exc, 'reason', exc)}") from exc
+            raise Failure(f"Cannot connect to the external AI: {getattr(exc, 'reason', exc)}") from exc
     raise AssertionError
 
 
-def probar() -> dict[str, Any]:
-    """Comprueba la clave, el modelo y si sabe usar herramientas, que hacen falta para buscar."""
-    config = configuracion()
-    herramienta = {
+def test_connection() -> dict[str, Any]:
+    """Check the key, the model and whether it can use tools, which searching requires."""
+    config = load_config()
+    tool = {
         "type": "function",
         "function": {
-            "name": "confirmar",
-            "description": "Confirma que la conexión funciona.",
+            "name": "confirm",
+            "description": "Confirms that the connection works.",
             "parameters": {"type": "object", "properties": {}},
         },
     }
-    mensajes = [{"role": "user", "content": "Llama a la herramienta `confirmar`."}]
-    cuerpo = {"model": config["modelo"], "messages": mensajes}
-    print(f"[inicio] IA externa, modelo {config['modelo']}")
+    messages = [{"role": "user", "content": "Call the `confirm` tool."}]
+    body = {"model": config["model"], "messages": messages}
+    print(f"[start] External AI, model {config['model']}")
     try:
-        datos = _llamar(config, cuerpo | {"tools": [herramienta]})
-    except NoAdmitido as exc:
-        print(f"[aviso] {exc}")
-        _llamar(config, cuerpo)
-        return {"modelo": config["modelo"], "herramientas": False}
-    return {"modelo": config["modelo"], "herramientas": bool(datos["choices"][0]["message"].get("tool_calls"))}
+        data = _call(config, body | {"tools": [tool]})
+    except Rejected as exc:
+        print(f"[warning] {exc}")
+        _call(config, body)
+        return {"model": config["model"], "tools": False}
+    return {"model": config["model"], "tools": bool(data["choices"][0]["message"].get("tool_calls"))}
 
 
-# --- Respuesta con el formato pedido ---------------------------------------------------
+# --- Answer in the requested format ------------------------------------------------------
 
-_TIPOS = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int, "number": (int, float)}
-
-
-def _es(valor: Any, tipo: str) -> bool:
-    if tipo == "null":
-        return valor is None
-    return isinstance(valor, _TIPOS[tipo]) and (tipo == "boolean" or not isinstance(valor, bool))
+_TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int, "number": (int, float)}
 
 
-def errores(valor: Any, esquema: dict, ruta: str = "respuesta") -> Iterator[str]:
-    """Lo que incumple el esquema. Completa los nulos que falten y quita los campos que sobren."""
-    tipos = esquema.get("type", [])
-    tipos = [tipos] if isinstance(tipos, str) else tipos
-    if tipos and not any(_es(valor, t) for t in tipos):
-        yield f"{ruta} debe ser {' o '.join(tipos)}"
+def _is(value: Any, type_: str) -> bool:
+    if type_ == "null":
+        return value is None
+    return isinstance(value, _TYPES[type_]) and (type_ == "boolean" or not isinstance(value, bool))
+
+
+def schema_errors(value: Any, schema: dict, path: str = "response") -> Iterator[str]:
+    """What breaks the schema. Fills in missing nulls and drops extra fields."""
+    types = schema.get("type", [])
+    types = [types] if isinstance(types, str) else types
+    if types and not any(_is(value, t) for t in types):
+        yield f"{path} must be {' or '.join(types)}"
         return
-    if "enum" in esquema and valor not in esquema["enum"]:
-        yield f"{ruta} debe ser uno de {esquema['enum']}"
-    if isinstance(valor, dict) and "properties" in esquema:
-        propiedades = esquema["properties"]
-        for sobra in valor.keys() - propiedades.keys():
-            del valor[sobra]
-        for clave in esquema.get("required", []):
-            if clave not in valor:
-                if "null" not in propiedades[clave].get("type", []):
-                    yield f"falta {ruta}.{clave}"
+    if "enum" in schema and value not in schema["enum"]:
+        yield f"{path} must be one of {schema['enum']}"
+    if isinstance(value, dict) and "properties" in schema:
+        properties = schema["properties"]
+        for extra in value.keys() - properties.keys():
+            del value[extra]
+        for key in schema.get("required", []):
+            if key not in value:
+                if "null" not in properties[key].get("type", []):
+                    yield f"{path}.{key} is missing"
                     continue
-                valor[clave] = None
-        for clave, contenido in valor.items():
-            yield from errores(contenido, propiedades[clave], f"{ruta}.{clave}")
-    if isinstance(valor, list) and "items" in esquema:
-        for i, elemento in enumerate(valor):
-            yield from errores(elemento, esquema["items"], f"{ruta}[{i}]")
+                value[key] = None
+        for key, content in value.items():
+            yield from schema_errors(content, properties[key], f"{path}.{key}")
+    if isinstance(value, list) and "items" in schema:
+        for i, item in enumerate(value):
+            yield from schema_errors(item, schema["items"], f"{path}[{i}]")
 
 
-def extraer(texto: str) -> Any:
-    """El objeto JSON de la respuesta, aunque venga con razonamiento, comentarios o un bloque de código."""
-    texto = re.sub(r"<think>.*?</think>", "", texto, flags=re.DOTALL)
-    inicio, fin = texto.find("{"), texto.rfind("}")
-    if inicio < 0 or fin < inicio:
-        raise ValueError("no hay ningún objeto JSON")
-    return json.loads(texto[inicio : fin + 1], strict=False)
+def extract_json(text: str) -> Any:
+    """The JSON object in the response, even with reasoning, comments or a code block around it."""
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL)
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end < start:
+        raise ValueError("there is no JSON object")
+    return json.loads(text[start : end + 1], strict=False)
 
 
-def _texto(mensaje: dict) -> str:
-    contenido = mensaje.get("content") or ""
-    if isinstance(contenido, list):
-        contenido = "".join(p.get("text") or "" for p in contenido if isinstance(p, dict))
-    return str(contenido)
+def _text(message: dict) -> str:
+    content = message.get("content") or ""
+    if isinstance(content, list):
+        content = "".join(p.get("text") or "" for p in content if isinstance(p, dict))
+    return str(content)
 
 
-def _usar_herramienta(llamada: dict, navegador: web.Web) -> str:
+def _use_tool(call: dict, browser: web.Web) -> str:
     try:
-        funcion = llamada["function"]
-        datos = json.loads(funcion.get("arguments") or "{}")
-        if funcion["name"] != "abrir_pagina" or not isinstance(datos, dict):
-            return "Error: esa herramienta no existe. Solo puedes usar abrir_pagina."
-        url, parte = str(datos.get("url") or ""), int(datos.get("parte") or 1)
+        function = call["function"]
+        data = json.loads(function.get("arguments") or "{}")
+        if function["name"] != "open_page" or not isinstance(data, dict):
+            return "Error: that tool does not exist. You can only use open_page."
+        url, part = str(data.get("url") or ""), int(data.get("part") or 1)
     except (KeyError, TypeError, ValueError):
-        return "Error: los argumentos no son válidos."
-    if navegador.abiertas >= MAX_PAGINAS:
-        return "Error: se ha alcanzado el máximo de páginas. Responde ya con lo que has leído."
-    print(f"[abrir] {una_linea(url)[:500]}")
+        return "Error: the arguments are not valid."
+    if browser.pages_opened >= MAX_PAGES:
+        return "Error: the maximum number of pages has been reached. Answer now with what you have read."
+    print(f"[open] {one_line(url)[:500]}")
     try:
-        return navegador.abrir(url, parte, al_esperar=lambda: print(ESPERANDO))
-    except web.NoDisponible as exc:
-        print(f"[aviso] {exc}")
+        return browser.open(url, part, on_wait=lambda: print(WAITING))
+    except web.Unavailable as exc:
+        print(f"[warning] {exc}")
         return f"Error: {exc}"
 
 
-def lanzar(
+def run(
     _: str,
     prompt: str,
-    esquema: Path,
+    schema: Path,
     run_dir: Path,
-    navegador: web.Web | None,
-    modelo: str = "",
-    imagenes: list[Path] | None = None,
+    browser: web.Web | None,
+    model: str = "",
+    images: list[Path] | None = None,
 ) -> Any:
-    """Igual que `cli.lanzar`: muestra el progreso y devuelve la respuesta, o None si no es válida."""
-    config = configuracion()
-    modelo = modelo or config["modelo"]
-    formato = json.loads(esquema.read_text("utf-8"))
-    if navegador:
+    """Same as `cli.run`: shows progress and returns the answer, or None if it is not valid."""
+    config = load_config()
+    model = model or config["model"]
+    format_ = json.loads(schema.read_text("utf-8"))
+    if browser:
         prompt += "\n" + (ROOT / "prompts" / "api-prompt.md").read_text("utf-8")
     prompt += (
-        "\nTu respuesta final es únicamente un objeto JSON, sin texto alrededor, que cumple este esquema:\n"
-        f"<esquema>\n{json.dumps(formato, ensure_ascii=False)}\n</esquema>\n"
+        "\nYour final answer is only a JSON object, with no text around it, that complies with this schema:\n"
+        f"<schema>\n{json.dumps(format_, ensure_ascii=False)}\n</schema>\n"
     )
     (run_dir / "prompt.md").write_text(prompt, "utf-8", newline="\n")
-    print(f"[inicio] IA externa, modelo {modelo}")
+    print(f"[start] External AI, model {model}")
 
-    contenido: Any = prompt
-    if imagenes:
-        contenido = [{"type": "text", "text": prompt}]
-        for imagen in imagenes:
-            datos = base64.b64encode(imagen.read_bytes()).decode()
-            contenido.append({"type": "image_url", "image_url": {"url": f"data:image/png;base64,{datos}"}})
-    cuerpo: dict[str, Any] = {"model": modelo, "messages": [{"role": "user", "content": contenido}]}
-    con_formato = {
+    content: Any = prompt
+    if images:
+        content = [{"type": "text", "text": prompt}]
+        for image in images:
+            data = base64.b64encode(image.read_bytes()).decode()
+            content.append({"type": "image_url", "image_url": {"url": f"data:image/png;base64,{data}"}})
+    body: dict[str, Any] = {"model": model, "messages": [{"role": "user", "content": content}]}
+    with_format = {
         "response_format": {
             "type": "json_schema",
-            "json_schema": {"name": "respuesta", "strict": True, "schema": formato},
+            "json_schema": {"name": "response", "strict": True, "schema": format_},
         }
     }
-    if navegador:
-        cuerpo["tools"] = [ABRIR]
+    if browser:
+        body["tools"] = [OPEN_PAGE_TOOL]
     else:
-        cuerpo |= con_formato
+        body |= with_format
 
-    gastados = [0, 0]
-    correcciones = sin_paginas = 0
-    avisado = False
-    with open(run_dir / "events.jsonl", "w", encoding="utf-8", newline="\n") as eventos:
+    spent = [0, 0]
+    corrections = out_of_pages = 0
+    warned = False
+    with open(run_dir / "events.jsonl", "w", encoding="utf-8", newline="\n") as events:
         while True:
             try:
-                datos = _llamar(config, cuerpo)
-            except NoAdmitido:
-                # No todos los servicios admiten el formato estricto ni todos los modelos, imágenes.
-                if cuerpo.pop("response_format", None):
-                    con_formato = {}
+                data = _call(config, body)
+            except Rejected:
+                # Not every service supports strict format, nor every model, images.
+                if body.pop("response_format", None):
+                    with_format = {}
                     continue
-                if isinstance(cuerpo["messages"][0]["content"], list):
-                    print("[aviso] El modelo no admite imágenes: de la plantilla se usa solo su texto.")
-                    cuerpo["messages"][0]["content"] = prompt
+                if isinstance(body["messages"][0]["content"], list):
+                    print("[warning] The model does not support images: only the template text is used.")
+                    body["messages"][0]["content"] = prompt
                     continue
                 raise
-            eventos.write(json.dumps(datos, ensure_ascii=False) + "\n")
-            uso = datos.get("usage") or {}
-            gastados[0] += uso.get("prompt_tokens") or 0
-            gastados[1] += uso.get("completion_tokens") or 0
-            mensaje = datos["choices"][0]["message"]
-            # Se devuelve entero: algunos modelos necesitan recibir de nuevo sus campos propios.
-            propios = {k: v for k, v in mensaje.items() if v is not None}
-            cuerpo["messages"].append({"role": "assistant", "content": ""} | propios)
-            texto = _texto(mensaje)
+            events.write(json.dumps(data, ensure_ascii=False) + "\n")
+            usage = data.get("usage") or {}
+            spent[0] += usage.get("prompt_tokens") or 0
+            spent[1] += usage.get("completion_tokens") or 0
+            message = data["choices"][0]["message"]
+            # Returned whole: some models need to receive their own fields again.
+            own = {k: v for k, v in message.items() if v is not None}
+            body["messages"].append({"role": "assistant", "content": ""} | own)
+            text = _text(message)
 
-            if navegador and (llamadas := mensaje.get("tool_calls")):
-                for linea in _parrafos(texto):
-                    print(linea)
-                agotado = navegador.abiertas >= MAX_PAGINAS
-                for llamada in llamadas:
-                    respuesta = _usar_herramienta(llamada, navegador)
-                    cuerpo["messages"].append(
-                        {"role": "tool", "tool_call_id": llamada.get("id") or "", "content": respuesta}
+            if browser and (calls := message.get("tool_calls")):
+                for line in _paragraphs(text):
+                    print(line)
+                exhausted = browser.pages_opened >= MAX_PAGES
+                for call in calls:
+                    answer = _use_tool(call, browser)
+                    body["messages"].append(
+                        {"role": "tool", "tool_call_id": call.get("id") or "", "content": answer}
                     )
-                sin_paginas += agotado
-                if sin_paginas > 3:
-                    raise Fallo("El modelo no terminó tras abrir el máximo de páginas.")
+                out_of_pages += exhausted
+                if out_of_pages > 3:
+                    raise Failure("The model did not finish after opening the maximum number of pages.")
                 continue
 
-            if datos["choices"][0].get("finish_reason") == "length":
-                raise Fallo("El modelo alcanzó su límite de longitud antes de terminar. Prueba con otro modelo.")
+            if data["choices"][0].get("finish_reason") == "length":
+                raise Failure("The model reached its length limit before finishing. Try another model.")
             try:
-                salida = extraer(texto)
-                fallos = list(errores(salida, formato))
+                output = extract_json(text)
+                problems = list(schema_errors(output, format_))
             except ValueError as exc:
-                salida, fallos = None, [f"no es un JSON válido: {exc}"]
-            if not fallos or correcciones == MAX_CORRECCIONES:
+                output, problems = None, [f"it is not valid JSON: {exc}"]
+            if not problems or corrections == MAX_CORRECTIONS:
                 break
-            if navegador and salida is None and not avisado:  # un mensaje intermedio, no la respuesta
-                avisado = True
-                for linea in _parrafos(texto):
-                    print(linea)
-                pedido = "Continúa. Si te falta información, usa abrir_pagina; si has terminado, responde solo con el JSON."
+            if browser and output is None and not warned:  # an intermediate message, not the answer
+                warned = True
+                for line in _paragraphs(text):
+                    print(line)
+                request = "Continue. If you lack information, use open_page; if you are done, answer only with the JSON."
             else:
-                correcciones += 1
-                print("[aviso] La respuesta no tiene el formato esperado; se pide de nuevo")
-                pedido = "Responde solo con el objeto JSON completo del esquema. Problemas: " + "; ".join(fallos[:20])
-                cuerpo |= con_formato
-            cuerpo["messages"].append({"role": "user", "content": pedido})
+                corrections += 1
+                print("[warning] The response does not have the expected format; asking again")
+                request = "Answer only with the complete JSON object of the schema. Problems: " + "; ".join(problems[:20])
+                body |= with_format
+            body["messages"].append({"role": "user", "content": request})
 
-    print(f"[uso] {gastados[0]} tokens de entrada y {gastados[1]} de salida")
-    if fallos:
-        print(f"[aviso] {una_linea('; '.join(fallos[:5]))[:500]}")
+    print(f"[usage] {spent[0]} input tokens and {spent[1]} output tokens")
+    if problems:
+        print(f"[warning] {one_line('; '.join(problems[:5]))[:500]}")
         return None
-    (run_dir / "output.json").write_text(json.dumps(salida, ensure_ascii=False), "utf-8")
-    return salida
+    (run_dir / "output.json").write_text(json.dumps(output, ensure_ascii=False), "utf-8")
+    return output

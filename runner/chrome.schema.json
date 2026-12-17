@@ -1,15 +1,15 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["error", "nombre", "navegador"],
+  "required": ["error", "name", "browser"],
   "properties": {
     "error": { "type": ["string", "null"] },
-    "nombre": { "type": "string" },
-    "navegador": {
+    "name": { "type": "string" },
+    "browser": {
       "type": ["object", "null"],
       "additionalProperties": false,
-      "required": ["id", "nombre"],
-      "properties": { "id": { "type": "string" }, "nombre": { "type": "string" } }
+      "required": ["id", "name"],
+      "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
     }
   }
 }

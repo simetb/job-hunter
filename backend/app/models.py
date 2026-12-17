@@ -1,4 +1,4 @@
-"""Modelos de datos y reglas de validación de las ofertas."""
+"""Data models and validation rules for jobs, preferences and AI results."""
 
 import hashlib
 import re
@@ -20,291 +20,289 @@ from pydantic import (
     model_validator,
 )
 
-Proveedor = Literal["claude", "codex", "api"]  # api: una IA externa
-Modalidad = Literal["remoto", "hibrido", "presencial"]
-Nivel = Literal["practicas", "junior", "mid-level", "senior", "lead"]
-Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-TextoLargo = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
-ListaTexto = Annotated[list[Texto], Field(max_length=50)]
+Provider = Literal["claude", "codex", "api"]  # api: an external AI
+WorkMode = Literal["remote", "hybrid", "onsite"]
+ExperienceLevel = Literal["internship", "junior", "mid-level", "senior", "lead"]
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+TextList = Annotated[list[Text], Field(max_length=50)]
 
-URL_LINKEDIN = re.compile(r"^/jobs/view/(?:[^/]*-)?(\d{6,})/?$")
-# Publicación del muro de una empresa o persona, en sus dos formatos de enlace.
-URL_PUBLICACION = re.compile(
+LINKEDIN_JOB_URL = re.compile(r"^/jobs/view/(?:[^/]*-)?(\d{6,})/?$")
+# A post from a company's or a person's wall, in its two link formats.
+POST_URL = re.compile(
     r"^/posts/[^/]*-(?:activity|ugcPost|share)-(\d{18,20})(?:-[\w-]*)?/?$"
     r"|^/feed/update/urn:li:(?:activity|ugcPost|share):(\d{18,20})/?$"
 )
-SEGUIMIENTO = re.compile(r"(utm_|trk|gclid|fbclid|mc_)", re.IGNORECASE)
+TRACKING = re.compile(r"(utm_|trk|gclid|fbclid|mc_)", re.IGNORECASE)
 
 
-# Solo nombres de dominio públicos: sin IP, puertos ni rutas. Acaba en los permisos de la CLI.
-DOMINIO = re.compile(r"(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}")
-DOMINIOS_LOCALES = (".localhost", ".local", ".internal", ".test", ".lan")
+# Public domain names only: no IPs, ports or paths. They end up in the CLI permissions.
+DOMAIN = re.compile(r"(?=.{4,100}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}")
+LOCAL_DOMAINS = (".localhost", ".local", ".internal", ".test", ".lan")
 
 
-def normalizar_dominio(valor: Any) -> Any:
-    """Acepta también una dirección completa: «https://www.infojobs.net/ofertas» es «infojobs.net»."""
-    if not isinstance(valor, str):
-        return valor
-    host = re.sub(r"^[a-z]+://", "", valor.strip().lower()).split("/")[0].removeprefix("www.")
-    if not DOMINIO.fullmatch(host) or host.endswith(DOMINIOS_LOCALES):
-        raise ValueError("no es una dirección web válida, como infojobs.net")
+def normalize_domain(value: Any) -> Any:
+    """Also accept a full address: "https://www.infojobs.net/offers" is "infojobs.net"."""
+    if not isinstance(value, str):
+        return value
+    host = re.sub(r"^[a-z]+://", "", value.strip().lower()).split("/")[0].removeprefix("www.")
+    if not DOMAIN.fullmatch(host) or host.endswith(LOCAL_DOMAINS):
+        raise ValueError("not a valid web address, such as infojobs.net")
     return host
 
 
-Dominio = Annotated[str, BeforeValidator(normalizar_dominio)]
+Domain = Annotated[str, BeforeValidator(normalize_domain)]
 
 
 class Portal(BaseModel):
-    """Web de empleo en la que se busca, con sus subdominios."""
+    """A job board to search, with its subdomains."""
 
     model_config = ConfigDict(extra="forbid")
 
-    nombre: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
-    dominio: Dominio
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    domain: Domain
 
-    def contiene(self, host: str) -> bool:
-        return host == self.dominio or host.endswith(f".{self.dominio}")
-
-
-LINKEDIN = Portal(nombre="LinkedIn", dominio="linkedin.com")
+    def contains(self, host: str) -> bool:
+        return host == self.domain or host.endswith(f".{self.domain}")
 
 
-def id_de_publicacion(url: str) -> int | None:
-    """Número de una publicación de LinkedIn, o None si la URL es de otra cosa."""
-    partes = urlsplit(url)
-    if not LINKEDIN.contiene(partes.hostname or ""):
+LINKEDIN = Portal(name="LinkedIn", domain="linkedin.com")
+
+
+def post_id(url: str) -> int | None:
+    """Number of a LinkedIn post, or None if the URL is something else."""
+    parts = urlsplit(url)
+    if not LINKEDIN.contains(parts.hostname or ""):
         return None
-    encontrado = URL_PUBLICACION.match(unquote(partes.path))
-    return int(encontrado.group(1) or encontrado.group(2)) if encontrado else None
+    found = POST_URL.match(unquote(parts.path))
+    return int(found.group(1) or found.group(2)) if found else None
 
 
-def sin_repetir(portales: list[Portal]) -> list[Portal]:
-    if len({p.dominio for p in portales}) < len(portales):
-        raise ValueError("hay un portal repetido")
-    return portales
+def unique_portals(portals: list[Portal]) -> list[Portal]:
+    if len({p.domain for p in portals}) < len(portals):
+        raise ValueError("a portal is repeated")
+    return portals
 
 
-Portales = Annotated[list[Portal], Field(min_length=1, max_length=10), AfterValidator(sin_repetir)]
+Portals = Annotated[list[Portal], Field(min_length=1, max_length=10), AfterValidator(unique_portals)]
 
 
-class Empresa(BaseModel):
-    """Empresa de interés. `web` es su página de empleo, en la que también se buscan ofertas."""
+class Company(BaseModel):
+    """A company of interest. `website` is its careers page, where jobs are also searched."""
 
     model_config = ConfigDict(extra="forbid")
 
-    nombre: Texto
-    web: Dominio | None = None
+    name: Text
+    website: Domain | None = None
 
     @model_validator(mode="before")
     @classmethod
-    def solo_el_nombre(cls, valor: Any) -> Any:
-        return {"nombre": valor} if isinstance(valor, str) else valor
+    def name_only(cls, value: Any) -> Any:
+        return {"name": value} if isinstance(value, str) else value
 
-    def contiene(self, host: str) -> bool:
-        return self.web is not None and (host == self.web or host.endswith(f".{self.web}"))
-
-
-def empresas_sin_repetir(empresas: list[Empresa]) -> list[Empresa]:
-    if len({e.nombre.casefold() for e in empresas}) < len(empresas):
-        raise ValueError("hay una empresa repetida")
-    return empresas
+    def contains(self, host: str) -> bool:
+        return self.website is not None and (host == self.website or host.endswith(f".{self.website}"))
 
 
-Empresas = Annotated[list[Empresa], Field(max_length=30), AfterValidator(empresas_sin_repetir)]
+def unique_companies(companies: list[Company]) -> list[Company]:
+    if len({c.name.casefold() for c in companies}) < len(companies):
+        raise ValueError("a company is repeated")
+    return companies
 
 
-# Se pasa a la CLI como argumento: no puede empezar por guion. Vacío: el predeterminado de la CLI.
-Modelo = Annotated[str, StringConstraints(pattern=r"^([A-Za-z0-9][A-Za-z0-9._\[\]-]{0,79})?$")]
+Companies = Annotated[list[Company], Field(max_length=30), AfterValidator(unique_companies)]
 
 
-# Los servicios externos usan nombres como «proveedor/modelo:variante». Vacío: el de la conexión.
-ModeloApi = Annotated[str, StringConstraints(pattern=r"^([A-Za-z0-9@][A-Za-z0-9._:/@\[\]-]{0,119})?$")]
+# Passed to the CLI as an argument: it cannot start with a dash. Empty: the CLI default.
+ModelName = Annotated[str, StringConstraints(pattern=r"^([A-Za-z0-9][A-Za-z0-9._\[\]-]{0,79})?$")]
 
 
-class ModelosClaude(BaseModel):
-    """Modelo para cada uso. Los valores por defecto son los recomendados."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    busqueda: Modelo = "claude-sonnet-5-5"
-    analisis: Modelo = "claude-opus-5-5"
-    cv: Modelo = "claude-opus-5-5"
-    propuesta: Modelo = "claude-opus-5-5"
+# External services use names like "provider/model:variant". Empty: the connection's own.
+ApiModelName = Annotated[str, StringConstraints(pattern=r"^([A-Za-z0-9@][A-Za-z0-9._:/@\[\]-]{0,119})?$")]
 
 
-class ModelosCodex(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    busqueda: Modelo = "gpt-6.2-sol"
-    analisis: Modelo = "gpt-6.3-astra"
-    cv: Modelo = "gpt-6.3-astra"
-
-
-class ModelosApi(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    busqueda: ModeloApi = ""
-    analisis: ModeloApi = ""
-    cv: ModeloApi = ""
-
-
-class Modelos(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    claude: ModelosClaude = ModelosClaude()
-    codex: ModelosCodex = ModelosCodex()
-    api: ModelosApi = ModelosApi()
-
-
-TipoBusqueda = Literal["ofertas", "publicaciones"]
-
-
-class PreferenciasGuardadas(BaseModel):
-    """Lo que hay en preferences.json. Recién instalada la aplicación, aún sin puestos ni ubicaciones."""
+class ClaudeModels(BaseModel):
+    """Model for each use. The defaults are the recommended ones."""
 
     model_config = ConfigDict(extra="forbid")
 
-    # ofertas: las de los portales. publicaciones: las del muro de empresas y reclutadores en LinkedIn.
-    tipos_busqueda: list[TipoBusqueda] = Field(default=["ofertas"], min_length=1)
-    portales: Portales = [LINKEDIN]
-    # Tienen prioridad en la búsqueda, pero no la limitan.
-    empresas: Empresas = []
-    puestos: ListaTexto
-    salario_minimo: int = Field(ge=0, le=100_000_000_000)  # hay monedas con importes muy altos (CLP, COP…)
-    moneda: str = Field(pattern=r"^[A-Z]{3}$")
-    aceptar_salario_no_publicado: bool
-    ubicaciones: ListaTexto
-    modalidades: list[Modalidad] = Field(min_length=1)
-    # Habilidades, herramientas o sectores de cualquier profesión, no solo tecnologías.
-    tecnologias_preferidas: ListaTexto
-    tecnologias_excluidas: ListaTexto
-    # Condición en lenguaje natural que interpreta el agente de búsqueda.
-    filtro_personalizado: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] = ""
-    nivel_experiencia: list[Nivel] = Field(min_length=1)
-    antiguedad_maxima_dias: int = Field(ge=1, le=90)
-    compatibilidad_minima: int = Field(ge=0, le=100)
-    maximo_resultados: int = Field(ge=1, le=50)
-    proveedor_ia: Proveedor
-    comparar_automaticamente: bool = True
-    modelos: Modelos = Modelos()
-
-    def modelo(self, uso: Literal["busqueda", "analisis", "cv"]) -> str:
-        return getattr(getattr(self.modelos, self.proveedor_ia), uso)
+    search: ModelName = "claude-sonnet-5-5"
+    analysis: ModelName = "claude-opus-5-5"
+    cv: ModelName = "claude-opus-5-5"
+    apply: ModelName = "claude-opus-5-5"
 
 
-class Preferences(PreferenciasGuardadas):
-    """Las que guarda la persona: con todo lo necesario para buscar."""
+class CodexModels(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-    puestos: Annotated[ListaTexto, Field(min_length=1)]
-    ubicaciones: Annotated[ListaTexto, Field(min_length=1)]
+    search: ModelName = "gpt-6.2-sol"
+    analysis: ModelName = "gpt-6.3-astra"
+    cv: ModelName = "gpt-6.3-astra"
 
 
-PREFERENCIAS_INICIALES = PreferenciasGuardadas(
-    puestos=[],
-    salario_minimo=0,
-    moneda="EUR",
-    aceptar_salario_no_publicado=True,
-    ubicaciones=[],
-    modalidades=["remoto", "hibrido", "presencial"],
-    tecnologias_preferidas=[],
-    tecnologias_excluidas=[],
-    nivel_experiencia=["junior", "mid-level", "senior"],
-    antiguedad_maxima_dias=30,
-    compatibilidad_minima=60,
-    maximo_resultados=20,
-    proveedor_ia="claude",
+class ApiModels(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    search: ApiModelName = ""
+    analysis: ApiModelName = ""
+    cv: ApiModelName = ""
+
+
+class Models(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    claude: ClaudeModels = ClaudeModels()
+    codex: CodexModels = CodexModels()
+    api: ApiModels = ApiModels()
+
+
+SearchType = Literal["jobs", "posts"]
+Language = Literal["en", "es"]  # language of the user interface
+
+
+class SavedPreferences(BaseModel):
+    """What preferences.json holds. Right after installing, still without job titles or locations."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # jobs: those on the portals. posts: those on companies' and recruiters' LinkedIn walls.
+    search_types: list[SearchType] = Field(default=["jobs"], min_length=1)
+    portals: Portals = [LINKEDIN]
+    # They take priority in the search, but do not limit it.
+    companies: Companies = []
+    job_titles: TextList
+    min_salary: int = Field(ge=0, le=100_000_000_000)  # some currencies have huge amounts (CLP, COP...)
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    accept_unlisted_salary: bool
+    locations: TextList
+    work_modes: list[WorkMode] = Field(min_length=1)
+    # Skills, tools or sectors of any profession, not just technologies.
+    preferred_technologies: TextList
+    excluded_technologies: TextList
+    # A natural-language condition interpreted by the search agent.
+    custom_filter: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] = ""
+    experience_levels: list[ExperienceLevel] = Field(min_length=1)
+    max_age_days: int = Field(ge=1, le=90)
+    min_match: int = Field(ge=0, le=100)
+    max_results: int = Field(ge=1, le=50)
+    ai_provider: Provider
+    auto_compare: bool = True
+    models: Models = Models()
+    language: Language = "en"
+
+    def model_for(self, use: Literal["search", "analysis", "cv"]) -> str:
+        return getattr(getattr(self.models, self.ai_provider), use)
+
+
+class Preferences(SavedPreferences):
+    """What the person saves: with everything needed to search."""
+
+    job_titles: Annotated[TextList, Field(min_length=1)]
+    locations: Annotated[TextList, Field(min_length=1)]
+
+
+INITIAL_PREFERENCES = SavedPreferences(
+    job_titles=[],
+    min_salary=0,
+    currency="EUR",
+    accept_unlisted_salary=True,
+    locations=[],
+    work_modes=["remote", "hybrid", "onsite"],
+    preferred_technologies=[],
+    excluded_technologies=[],
+    experience_levels=["junior", "mid-level", "senior"],
+    max_age_days=30,
+    min_match=60,
+    max_results=20,
+    ai_provider="claude",
 )
 
 
-def url_de_oferta(value: str) -> str:
-    """Comprueba que la URL es de una oferta o publicación concreta y le quita el seguimiento."""
+def job_url(value: str) -> str:
+    """Check that the URL is of a specific job or post, and strip its tracking."""
     value = value.strip()
     parts = urlsplit(value)
     host = parts.hostname or ""
-    if parts.scheme != "https" or not DOMINIO.fullmatch(host) or host.endswith(DOMINIOS_LOCALES):
-        raise ValueError("no es una URL https válida")
-    if LINKEDIN.contiene(host):
-        if not URL_LINKEDIN.match(parts.path) and not id_de_publicacion(value):
-            raise ValueError("no apunta a una oferta (/jobs/view/…) ni a una publicación (/posts/…)")
+    if parts.scheme != "https" or not DOMAIN.fullmatch(host) or host.endswith(LOCAL_DOMAINS):
+        raise ValueError("not a valid https URL")
+    if LINKEDIN.contains(host):
+        if not LINKEDIN_JOB_URL.match(parts.path) and not post_id(value):
+            raise ValueError("does not point to a job (/jobs/view/...) or a post (/posts/...)")
         return f"https://{host}{parts.path}"
-    # En otros portales la consulta puede identificar la oferta: solo se quita el seguimiento.
-    consulta = urlencode([(k, v) for k, v in parse_qsl(parts.query) if not SEGUIMIENTO.match(k)])
-    if parts.path in ("", "/") and not consulta:
-        raise ValueError("no apunta a una oferta concreta")
-    return f"https://{host}{parts.path}" + (f"?{consulta}" if consulta else "")
+    # On other portals the query may identify the job: only the tracking is removed.
+    query = urlencode([(k, v) for k, v in parse_qsl(parts.query) if not TRACKING.match(k)])
+    if parts.path in ("", "/") and not query:
+        raise ValueError("does not point to a specific job")
+    return f"https://{host}{parts.path}" + (f"?{query}" if query else "")
 
 
-def url_copiada(value: str) -> str:
-    """Como `url_de_oferta`, para un enlace copiado del navegador."""
+def pasted_url(value: str) -> str:
+    """Like `job_url`, for a link copied from the browser."""
     value = value.strip()
     if not re.match(r"[a-z]+://", value, re.IGNORECASE):
         value = f"https://{value}"
     parts = urlsplit(re.sub(r"^http://", "https://", value, flags=re.IGNORECASE))
-    # En los listados de LinkedIn, la oferta abierta va en la consulta.
-    actual = dict(parse_qsl(parts.query)).get("currentJobId", "")
-    if LINKEDIN.contiene(parts.hostname or "") and re.fullmatch(r"\d{6,20}", actual):
-        return f"https://www.linkedin.com/jobs/view/{actual}/"
-    return url_de_oferta(parts.geturl())
+    # In LinkedIn listings, the open job is in the query.
+    current = dict(parse_qsl(parts.query)).get("currentJobId", "")
+    if LINKEDIN.contains(parts.hostname or "") and re.fullmatch(r"\d{6,20}", current):
+        return f"https://www.linkedin.com/jobs/view/{current}/"
+    return job_url(parts.geturl())
 
 
-def clave_de_oferta(url: str) -> str:
-    partes = urlsplit(url)
-    if numero := id_de_publicacion(url):
-        return str(numero)
-    if LINKEDIN.contiene(partes.hostname or ""):
-        return URL_LINKEDIN.match(partes.path).group(1)  # type: ignore[union-attr]
-    sin_www = url.removeprefix("https://").removeprefix("www.").rstrip("/")
-    return hashlib.sha256(sin_www.encode()).hexdigest()[:16]
+def job_key(url: str) -> str:
+    parts = urlsplit(url)
+    if number := post_id(url):
+        return str(number)
+    if LINKEDIN.contains(parts.hostname or ""):
+        return LINKEDIN_JOB_URL.match(parts.path).group(1)  # type: ignore[union-attr]
+    without_www = url.removeprefix("https://").removeprefix("www.").rstrip("/")
+    return hashlib.sha256(without_www.encode()).hexdigest()[:16]
 
 
-class Oferta(BaseModel):
+class Job(BaseModel):
     id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-    puesto: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
-    empresa: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
-    ubicacion: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
-    modalidad: Modalidad | None  # None: la oferta no la indica
-    salario_minimo: float | None = Field(ge=0)
-    salario_maximo: float | None = Field(ge=0)
-    fecha_publicacion: date | None
-    tecnologias: list[Texto]
-    compatibilidad: int = Field(ge=0, le=100)
-    motivo_compatibilidad: TextoLargo
-    requisitos_faltantes: list[TextoLargo]
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    company: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+    location: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+    work_mode: WorkMode | None  # None: the job does not say
+    min_salary: float | None = Field(ge=0)
+    max_salary: float | None = Field(ge=0)
+    posted_date: date | None
+    technologies: list[Text]
+    match: int = Field(ge=0, le=100)
+    match_reason: LongText
+    missing_requirements: list[LongText]
     url: str
-    estado: Literal["nueva"]
-    # Solo en publicaciones: el medio que indican para postular.
-    como_aplicar: TextoLargo = ""
-    portal: str = ""  # nombre visible; lo pone el backend
+    status: Literal["new"]
+    # Posts only: the way they say to apply.
+    how_to_apply: LongText = ""
+    portal: str = ""  # visible name; set by the backend
 
     @field_validator("url")
     @classmethod
-    def url_de_una_oferta(cls, value: str) -> str:
-        return url_de_oferta(value)
+    def url_of_a_job(cls, value: str) -> str:
+        return job_url(value)
 
-    @field_validator("fecha_publicacion")
+    @field_validator("posted_date")
     @classmethod
-    def fecha_no_futura(cls, value: date | None) -> date | None:
-        if value and value > date.today() + timedelta(days=1):  # margen por zona horaria
-            raise ValueError("la fecha de publicación es futura")
+    def date_not_in_the_future(cls, value: date | None) -> date | None:
+        if value and value > date.today() + timedelta(days=1):  # margin for time zones
+            raise ValueError("the posted date is in the future")
         return value
 
     @model_validator(mode="after")
-    def fecha_de_la_publicacion(self) -> "Oferta":
-        """LinkedIn incluye el momento de publicación en el número: es más fiable que la IA."""
-        if numero := id_de_publicacion(self.url):
-            self.fecha_publicacion = datetime.fromtimestamp((numero >> 22) / 1000, timezone.utc).date()
-            if self.fecha_publicacion > date.today() + timedelta(days=1):
-                raise ValueError("el identificador de la publicación no es válido")
+    def date_from_the_post(self) -> "Job":
+        """LinkedIn embeds the posting time in the number: more reliable than the AI."""
+        if number := post_id(self.url):
+            self.posted_date = datetime.fromtimestamp((number >> 22) / 1000, timezone.utc).date()
+            if self.posted_date > date.today() + timedelta(days=1):
+                raise ValueError("the post identifier is not valid")
         return self
 
     @model_validator(mode="after")
-    def rango_salarial(self) -> "Oferta":
-        if (
-            self.salario_minimo is not None
-            and self.salario_maximo is not None
-            and self.salario_minimo > self.salario_maximo
-        ):
-            raise ValueError("el salario mínimo supera al máximo")
+    def salary_range(self) -> "Job":
+        if self.min_salary is not None and self.max_salary is not None and self.min_salary > self.max_salary:
+            raise ValueError("the minimum salary exceeds the maximum")
         return self
 
     @property
@@ -313,485 +311,495 @@ class Oferta(BaseModel):
 
     @computed_field
     @property
-    def tipo(self) -> Literal["oferta", "publicacion"]:
-        return "publicacion" if id_de_publicacion(self.url) else "oferta"
+    def type(self) -> Literal["job", "post"]:
+        return "post" if post_id(self.url) else "job"
 
     @computed_field
     @property
-    def clave(self) -> str:
-        """Identifica la oferta en la aplicación: su número en LinkedIn o un resumen de la URL."""
-        return clave_de_oferta(self.url)
+    def key(self) -> str:
+        """Identifies the job in the app: its LinkedIn number or a digest of the URL."""
+        return job_key(self.url)
 
     @model_validator(mode="after")
-    def nombre_del_portal(self) -> "Oferta":
+    def portal_name(self) -> "Job":
         if not self.portal:
-            self.portal = LINKEDIN.nombre if LINKEDIN.contiene(self.host) else self.host.removeprefix("www.")
+            self.portal = LINKEDIN.name if LINKEDIN.contains(self.host) else self.host.removeprefix("www.")
         return self
 
 
-EstadoManual = Literal["enviada", "entrevista", "oferta", "rechazada"]
+ManualStatus = Literal["submitted", "interview", "offer", "rejected"]
 
 
-# Los textos de la IA se recortan en lugar de rechazar todo el resultado.
-TextoIA = Annotated[str, BeforeValidator(lambda v: v.strip()[:2000] if isinstance(v, str) else v)]
-TextoIAObligatorio = Annotated[TextoIA, Field(min_length=1)]
-Porcentaje = Annotated[int, Field(ge=0, le=100)]
+# AI texts are trimmed instead of rejecting the whole result.
+AiText = Annotated[str, BeforeValidator(lambda v: v.strip()[:2000] if isinstance(v, str) else v)]
+RequiredAiText = Annotated[AiText, Field(min_length=1)]
+Percentage = Annotated[int, Field(ge=0, le=100)]
 
 
-class Preparacion(BaseModel):
-    """Lo que informa el agente al terminar de preparar una candidatura."""
+class ApplyReport(BaseModel):
+    """What the agent reports when it finishes preparing an application."""
 
-    estado: Literal["lista", "requiere_accion"]
-    resumen: TextoIA
-    pendientes: list[TextoIA]
-
-
-TipoTarea = Literal["analisis", "revision", "cv", "entrevista", "perfil", "mejora", "portales", "empresas", "evaluacion", "diagnostico", "chrome", "conexion"]
-MAX_PERFIL = 200_000
+    status: Literal["ready", "needs_action"]
+    summary: AiText
+    todo: list[AiText]
 
 
-class Respuesta(BaseModel):
-    """Vacía si la persona prefirió no contestar."""
-
-    pregunta: str = Field(min_length=1, max_length=2000)
-    respuesta: str = Field(max_length=5000)
-
-
-class Pregunta(BaseModel):
-    pregunta: TextoIAObligatorio
-    ayuda: TextoIA
+TaskType = Literal[
+    "analysis", "review", "cv", "interview", "profile", "improvement", "portals", "companies",
+    "evaluation", "diagnostics", "chrome", "connection",
+]  # fmt: skip
+MAX_PROFILE = 200_000
 
 
-class Entrevista(BaseModel):
-    """Borrador del perfil y siguientes preguntas. Sin preguntas, está completo."""
+class Answer(BaseModel):
+    """Empty if the person preferred not to answer."""
 
-    perfil: str = Field(min_length=1, max_length=MAX_PERFIL)
-    preguntas: list[Pregunta]
-
-
-class PerfilDeCv(BaseModel):
-    """Perfil redactado a partir de un CV, a la espera de que la persona lo revise."""
-
-    perfil: str = Field(min_length=1, max_length=MAX_PERFIL)
-    avisos: list[TextoIA]
+    question: str = Field(min_length=1, max_length=2000)
+    answer: str = Field(max_length=5000)
 
 
-class RequisitoPendiente(BaseModel):
-    requisito: TextoIAObligatorio
-    motivo: TextoIA
+class Question(BaseModel):
+    question: RequiredAiText
+    hint: AiText
 
 
-class OfertaMejorada(BaseModel):
-    """Compatibilidad de una oferta con el borrador del perfil y lo que sigue sin cubrir."""
+class InterviewRound(BaseModel):
+    """Profile draft and next questions. Without questions, it is complete."""
 
-    oferta_id: str
-    compatibilidad: Porcentaje
-    motivo: TextoIA
-    pendientes: list[RequisitoPendiente]
+    profile: str = Field(min_length=1, max_length=MAX_PROFILE)
+    questions: list[Question]
 
 
-class MejoraDePerfil(BaseModel):
-    """Borrador del perfil completado para unas ofertas. Sin preguntas, no se puede mejorar más."""
+class CvProfile(BaseModel):
+    """Profile written from a CV, waiting for the person to review it."""
 
-    perfil: str = Field(min_length=1, max_length=MAX_PERFIL)
-    cambios: list[TextoIA]
-    preguntas: list[Pregunta]
-    ofertas: list[OfertaMejorada]
+    profile: str = Field(min_length=1, max_length=MAX_PROFILE)
+    warnings: list[AiText]
 
 
-class PortalRecomendado(BaseModel):
-    nombre: Annotated[TextoIA, Field(min_length=1, max_length=60)]
-    dominio: Dominio
-    pais: TextoIA
-    especializado: bool
-    motivo: TextoIA
-    # Si la IA pudo leer sus ofertas sin iniciar sesión.
-    acceso: Literal["abierto", "limitado", "sin_comprobar"]
+class Gap(BaseModel):
+    requirement: RequiredAiText
+    reason: AiText
 
 
-class Agente(BaseModel):
-    version: str | None  # nula si no está instalado
-    sesion: bool
-    problema: str | None
+class ImprovedJob(BaseModel):
+    """Match of a job against the profile draft, and what is still uncovered."""
+
+    job_id: str
+    match: Percentage
+    reason: AiText
+    gaps: list[Gap]
 
 
-class Diagnostico(BaseModel):
-    """Lo que hay instalado en el equipo. Lo comprueba el ejecutor, sin IA."""
+class ProfileImprovement(BaseModel):
+    """Profile draft completed for some jobs. Without questions, it cannot be improved further."""
 
-    sistema: Literal["linux", "windows", "macos"]
-    agentes: dict[Literal["claude", "codex"], Agente]
+    profile: str = Field(min_length=1, max_length=MAX_PROFILE)
+    changes: list[AiText]
+    questions: list[Question]
+    jobs: list[ImprovedJob]
 
 
-def direccion_de_api(valor: str) -> str:
-    """Dirección base de la API. Sin cifrar, solo en este equipo: viajan la clave y el perfil."""
-    valor = valor.strip().rstrip("/").removesuffix("/chat/completions").rstrip("/")
+class RecommendedPortal(BaseModel):
+    name: Annotated[AiText, Field(min_length=1, max_length=60)]
+    domain: Domain
+    country: AiText
+    specialized: bool
+    reason: AiText
+    # Whether the AI could read its jobs without logging in.
+    access: Literal["open", "limited", "unchecked"]
+
+
+class AgentStatus(BaseModel):
+    version: str | None  # null if not installed
+    logged_in: bool
+    problem: str | None
+
+
+class Diagnostics(BaseModel):
+    """What is installed on the computer. Checked by the runner, without AI."""
+
+    os: Literal["linux", "windows", "macos"]
+    agents: dict[Literal["claude", "codex"], AgentStatus]
+
+
+def api_base_url(value: str) -> str:
+    """Base address of the API. Unencrypted only on this computer: the key and profile travel in it."""
+    value = value.strip().rstrip("/").removesuffix("/chat/completions").rstrip("/")
     try:
-        partes = urlsplit(valor)
-        _ = partes.port
+        parts = urlsplit(value)
+        _ = parts.port
     except ValueError as exc:
-        raise ValueError("no es una dirección válida") from exc
-    if not partes.hostname or partes.username or partes.query or partes.fragment or re.search(r"\s", valor):
-        raise ValueError("no es una dirección válida, como https://api.openai.com/v1")
-    local = partes.hostname in ("localhost", "127.0.0.1", "::1")
-    if partes.scheme != "https" and not (partes.scheme == "http" and local):
-        raise ValueError("debe empezar por https://, salvo si el modelo está en este equipo")
-    return valor
+        raise ValueError("not a valid address") from exc
+    if not parts.hostname or parts.username or parts.query or parts.fragment or re.search(r"\s", value):
+        raise ValueError("not a valid address, such as https://api.openai.com/v1")
+    local = parts.hostname in ("localhost", "127.0.0.1", "::1")
+    if parts.scheme != "https" and not (parts.scheme == "http" and local):
+        raise ValueError("must start with https://, unless the model runs on this computer")
+    return value
 
 
-class ConexionApi(BaseModel):
-    """IA externa con una API compatible con la de OpenAI."""
+class ApiConnection(BaseModel):
+    """An external AI with an OpenAI-compatible API."""
 
     model_config = ConfigDict(extra="forbid")
 
-    direccion: Annotated[str, Field(max_length=300), AfterValidator(direccion_de_api)]
-    modelo: Annotated[ModeloApi, Field(min_length=1)]
-    # Nula: conservar la guardada. Solo caracteres que admite una cabecera.
-    clave: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[!-~]{0,500}$")] | None = None
+    base_url: Annotated[str, Field(max_length=300), AfterValidator(api_base_url)]
+    model: Annotated[ApiModelName, Field(min_length=1)]
+    # Null: keep the saved one. Only characters a header accepts.
+    api_key: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[!-~]{0,500}$")] | None = None
 
 
-class ConexionProbada(BaseModel):
-    modelo: str
-    herramientas: bool  # sin ellas no puede consultar la web
+class ConnectionTest(BaseModel):
+    model: str
+    tools: bool  # without them it cannot consult the web
 
 
-class ChromeConectado(BaseModel):
-    nombre: Texto
+class ConnectedChrome(BaseModel):
+    name: Text
 
 
-class Escaneo(BaseModel):
-    """Portales de empleo recomendados para los puestos y países de la búsqueda."""
+class PortalScan(BaseModel):
+    """Job boards recommended for the job titles and countries of the search."""
 
-    resumen: TextoIA
-    portales: list[PortalRecomendado]
+    summary: AiText
+    portals: list[RecommendedPortal]
 
-    @field_validator("portales", mode="before")
+    @field_validator("portals", mode="before")
     @classmethod
-    def solo_validos(cls, valor: Any) -> Any:
-        """Un dominio mal escrito no invalida el resto de recomendaciones."""
-        if not isinstance(valor, list):
-            return valor
-        validos: dict[str, PortalRecomendado] = {}
-        for item in valor:
+    def only_valid(cls, value: Any) -> Any:
+        """A misspelled domain does not invalidate the other recommendations."""
+        if not isinstance(value, list):
+            return value
+        valid: dict[str, RecommendedPortal] = {}
+        for item in value:
             try:
-                portal = PortalRecomendado.model_validate(item)
+                portal = RecommendedPortal.model_validate(item)
             except ValidationError:
                 continue
-            validos.setdefault(portal.dominio, portal)
-        return list(validos.values())[:15]
+            valid.setdefault(portal.domain, portal)
+        return list(valid.values())[:15]
 
 
-class EmpresaRecomendada(BaseModel):
-    nombre: Annotated[TextoIA, Field(min_length=1, max_length=100)]
-    sector: TextoIA
-    pais: TextoIA
-    web: Dominio | None
-    motivo: TextoIA
-    vacantes_confirmadas: bool
+class RecommendedCompany(BaseModel):
+    name: Annotated[AiText, Field(min_length=1, max_length=100)]
+    sector: AiText
+    country: AiText
+    website: Domain | None
+    reason: AiText
+    confirmed_openings: bool
 
-    @field_validator("web", mode="wrap")
+    @field_validator("website", mode="wrap")
     @classmethod
-    def web_opcional(cls, valor: Any, validar: Any) -> str | None:
-        """Una web mal escrita no invalida la recomendación."""
+    def optional_website(cls, value: Any, validate: Any) -> str | None:
+        """A misspelled website does not invalidate the recommendation."""
         try:
-            web = validar(valor) if valor else None
+            website = validate(value) if value else None
         except ValueError:
             return None
-        return None if web and LINKEDIN.contiene(web) else web
+        return None if website and LINKEDIN.contains(website) else website
 
 
-class EscaneoEmpresas(BaseModel):
-    """Empresas recomendadas para los puestos y países de la búsqueda."""
+class CompanyScan(BaseModel):
+    """Companies recommended for the job titles and countries of the search."""
 
-    resumen: TextoIA
-    empresas: list[EmpresaRecomendada]
+    summary: AiText
+    companies: list[RecommendedCompany]
 
-    @field_validator("empresas")
+    @field_validator("companies")
     @classmethod
-    def sin_repetidas(cls, empresas: list[EmpresaRecomendada]) -> list[EmpresaRecomendada]:
-        return list({e.nombre.casefold(): e for e in reversed(empresas)}.values())[::-1][:20]
+    def without_repeats(cls, companies: list[RecommendedCompany]) -> list[RecommendedCompany]:
+        return list({c.name.casefold(): c for c in reversed(companies)}.values())[::-1][:20]
 
 
-class CvComparado(BaseModel):
+class CvMatch(BaseModel):
     cv_id: str
-    compatibilidad: Porcentaje
-    motivo: TextoIA
+    match: Percentage
+    reason: AiText
 
 
-class Requisito(BaseModel):
-    requisito: TextoIAObligatorio
-    obligatorio: bool
-    # en_perfil: la experiencia consta en el perfil, pero ningún CV la menciona.
-    estado: Literal["cumple", "en_perfil", "parcial", "falta"]
-    detalle: TextoIA
-    impacto: Literal["alto", "medio", "bajo"]
-    mejora: TextoIA
+class Requirement(BaseModel):
+    requirement: RequiredAiText
+    mandatory: bool
+    # in_profile: the experience is in the profile, but no CV mentions it.
+    status: Literal["met", "in_profile", "partial", "missing"]
+    detail: AiText
+    impact: Literal["high", "medium", "low"]
+    improvement: AiText
 
 
-class Analisis(BaseModel):
-    """Comparación de una oferta con los CV y el perfil."""
+class Analysis(BaseModel):
+    """Comparison of a job against the CVs and the profile."""
 
-    oferta_completa: bool
-    resumen: TextoIA
-    cvs: list[CvComparado]
-    compatibilidad_perfil: Porcentaje | None
-    requisitos: list[Requisito]
+    full_posting: bool
+    summary: AiText
+    cvs: list[CvMatch]
+    profile_match: Percentage | None
+    requirements: list[Requirement]
 
 
-def fecha_o_nada(valor: Any) -> date | None:
-    """Una fecha mal escrita o futura no invalida la evaluación."""
+def date_or_none(value: Any) -> date | None:
+    """A misspelled or future date does not invalidate the evaluation."""
     try:
-        fecha = date.fromisoformat(str(valor))
+        parsed = date.fromisoformat(str(value))
     except ValueError:
         return None
-    return fecha if fecha <= date.today() else None
+    return parsed if parsed <= date.today() else None
 
 
-class DatosOferta(BaseModel):
-    """Lo que la IA lee de una oferta cuyo enlace indica la persona."""
+class JobDetails(BaseModel):
+    """What the AI reads from a job whose link the person gives."""
 
-    puesto: TextoIAObligatorio
-    empresa: TextoIA
-    ubicacion: TextoIA
-    modalidad: Modalidad | None
-    salario_minimo: float | None
-    salario_maximo: float | None
-    fecha_publicacion: Annotated[date | None, BeforeValidator(fecha_o_nada)]
-    tecnologias: list[TextoIA]
-    como_aplicar: TextoIA
-    activa: bool | None  # None: no se ha podido saber
+    title: RequiredAiText
+    company: AiText
+    location: AiText
+    work_mode: WorkMode | None
+    min_salary: float | None
+    max_salary: float | None
+    posted_date: Annotated[date | None, BeforeValidator(date_or_none)]
+    technologies: list[AiText]
+    how_to_apply: AiText
+    active: bool | None  # None: it could not be determined
 
 
-class Evaluacion(BaseModel):
-    oferta: DatosOferta
-    analisis: Analisis
+class Evaluation(BaseModel):
+    job: JobDetails
+    analysis: Analysis
 
-    def como_oferta(self, url: str) -> Oferta:
-        """La oferta evaluada, con el mismo formato que las de la búsqueda."""
-        datos = self.oferta.model_dump(exclude={"activa"})
-        analisis = self.analisis
-        compatibilidad = analisis.compatibilidad_perfil
-        if compatibilidad is None:
-            compatibilidad = max((c.compatibilidad for c in analisis.cvs), default=0)
-        return Oferta.model_validate(
-            datos
+    def as_job(self, url: str) -> Job:
+        """The evaluated job, in the same format as those from the search."""
+        data = self.job.model_dump(exclude={"active"})
+        analysis = self.analysis
+        match = analysis.profile_match
+        if match is None:
+            match = max((c.match for c in analysis.cvs), default=0)
+        return Job.model_validate(
+            data
             | {
-                "id": f"evaluacion-{clave_de_oferta(url)}",
-                "puesto": datos["puesto"][:300],
-                "empresa": datos["empresa"][:300] or "Empresa no indicada",
-                "ubicacion": datos["ubicacion"][:300],
-                "tecnologias": [t[:100] for t in datos["tecnologias"] if t][:10],
-                "compatibilidad": compatibilidad,
-                "motivo_compatibilidad": "",
-                "requisitos_faltantes": [],
+                "id": f"evaluation-{job_key(url)}",
+                "title": data["title"][:300],
+                "company": data["company"][:300] or "Company not stated",
+                "location": data["location"][:300],
+                "technologies": [t[:100] for t in data["technologies"] if t][:10],
+                "match": match,
+                "match_reason": "",
+                "missing_requirements": [],
                 "url": url,
-                "estado": "nueva",
+                "status": "new",
             }
         )
 
 
-class Omision(BaseModel):
-    experiencia: TextoIAObligatorio
-    sugerencia: TextoIA
+class Omission(BaseModel):
+    experience: RequiredAiText
+    suggestion: AiText
 
 
-class Mejora(BaseModel):
-    problema: TextoIAObligatorio
-    propuesta: TextoIA
+class ReviewImprovement(BaseModel):
+    problem: RequiredAiText
+    fix: AiText
 
 
-class Revision(BaseModel):
-    """Qué parte de la experiencia expresa un CV y cómo mejorarlo."""
+class Review(BaseModel):
+    """How much of the experience a CV expresses and how to improve it."""
 
-    resumen: TextoIA
-    cobertura: Porcentaje | None
-    omisiones: list[Omision]
-    mejoras: list[Mejora]
-    discrepancias: list[TextoIA]
-
-
-class Experiencia(BaseModel):
-    puesto: TextoIAObligatorio
-    empresa: TextoIA
-    ubicacion: TextoIA
-    periodo: TextoIA
-    logros: list[TextoIA]
+    summary: AiText
+    coverage: Percentage | None
+    omissions: list[Omission]
+    improvements: list[ReviewImprovement]
+    discrepancies: list[AiText]
 
 
-class Proyecto(BaseModel):
-    nombre: TextoIAObligatorio
-    descripcion: TextoIA
+class Experience(BaseModel):
+    title: RequiredAiText
+    company: AiText
+    location: AiText
+    period: AiText
+    achievements: list[AiText]
 
 
-class Habilidades(BaseModel):
-    categoria: TextoIAObligatorio
-    elementos: list[TextoIA]
+class Project(BaseModel):
+    name: RequiredAiText
+    description: AiText
 
 
-class Formacion(BaseModel):
-    titulo: TextoIAObligatorio
-    centro: TextoIA
-    periodo: TextoIA
+class SkillGroup(BaseModel):
+    category: RequiredAiText
+    items: list[AiText]
+
+
+class Education(BaseModel):
+    degree: RequiredAiText
+    institution: AiText
+    period: AiText
 
 
 COLOR = re.compile(r"#[0-9a-fA-F]{6}")
-ClaveSeccion = Literal[
-    "contacto", "resumen", "experiencia", "proyectos", "habilidades",
-    "educacion", "certificaciones", "idiomas",
+SectionKey = Literal[
+    "contact", "summary", "experience", "projects", "skills",
+    "education", "certifications", "languages",
 ]  # fmt: skip
-# Un color mal escrito no invalida el CV: se usa el de por defecto.
+# A misspelled color does not invalidate the CV: the default one is used.
 Color = Annotated[
     str | None,
     BeforeValidator(lambda v: v if isinstance(v, str) and COLOR.fullmatch(v) else None),
 ]
 
 
-class Seccion(BaseModel):
-    clave: ClaveSeccion
-    titulo: Annotated[str, BeforeValidator(lambda v: v.strip()[:60] if isinstance(v, str) else v)]
-    columna: Literal["principal", "lateral"]
+class Section(BaseModel):
+    key: SectionKey
+    title: Annotated[str, BeforeValidator(lambda v: v.strip()[:60] if isinstance(v, str) else v)]
+    column: Literal["main", "sidebar"]
 
 
-class Diseno(BaseModel):
-    """Aspecto del CV. Con una plantilla, la IA lo deduce de ella."""
+class Design(BaseModel):
+    """Look of the CV. With a template, the AI deduces it from the template."""
 
-    secciones: list[Seccion] = []
-    lado_lateral: Literal["izquierda", "derecha"] = "izquierda"
-    fuente: Literal["sans", "serif"] = "sans"
-    color_principal: Color = None
-    fondo_cabecera: Color = None
-    fondo_lateral: Color = None
-    cabecera_centrada: bool = False
-    titulos_mayusculas: bool = False
-    titulos_subrayados: bool = True
-
-
-class CvGenerado(BaseModel):
-    idioma: Literal["es", "en"]
-    nombre: TextoIAObligatorio
-    titular: TextoIA
-    contacto: list[TextoIA]
-    resumen: TextoIA
-    experiencia: list[Experiencia]
-    proyectos: list[Proyecto]
-    habilidades: list[Habilidades]
-    educacion: list[Formacion]
-    certificaciones: list[TextoIA]
-    idiomas: list[TextoIA]
-    avisos: list[TextoIA]
-    diseno: Diseno | None = None
+    sections: list[Section] = []
+    sidebar_side: Literal["left", "right"] = "left"
+    font: Literal["sans", "serif"] = "sans"
+    accent_color: Color = None
+    header_background: Color = None
+    sidebar_background: Color = None
+    centered_header: bool = False
+    uppercase_headings: bool = False
+    underlined_headings: bool = True
 
 
-def motivo_descarte(oferta: Oferta, prefs: PreferenciasGuardadas) -> str | None:
-    """Comprueba los filtros que se pueden verificar sin la IA."""
-    if oferta.tipo == "publicacion":
-        if "publicaciones" not in prefs.tipos_busqueda:
-            return "es una publicación y no se han pedido"
-    elif "ofertas" not in prefs.tipos_busqueda:
-        return "no es una publicación, lo único que se ha pedido"
-    elif not any(p.contiene(oferta.host) for p in [*prefs.portales, *prefs.empresas]):
-        return f"«{oferta.host}» no es uno de tus portales ni la web de una de tus empresas"
-    if oferta.compatibilidad < prefs.compatibilidad_minima:
-        return f"compatibilidad {oferta.compatibilidad}% inferior al mínimo"
-    if oferta.modalidad is None:
-        if len(set(prefs.modalidades)) < len(get_args(Modalidad)):
-            return "modalidad no indicada"
-    elif oferta.modalidad not in prefs.modalidades:
-        return f"modalidad «{oferta.modalidad}» no aceptada"
-    salario = oferta.salario_maximo if oferta.salario_maximo is not None else oferta.salario_minimo
-    if salario is None:
-        if not prefs.aceptar_salario_no_publicado:
-            return "salario no publicado"
-    elif salario < prefs.salario_minimo:
-        return "salario inferior al mínimo"
-    if oferta.fecha_publicacion:
-        dias = (date.today() - oferta.fecha_publicacion).days
-        if dias > prefs.antiguedad_maxima_dias:
-            return f"publicada hace {dias} días"
-    excluidas = {t.casefold() for t in prefs.tecnologias_excluidas}
-    for tecnologia in oferta.tecnologias:
-        if tecnologia.casefold() in excluidas:
-            return f"pide algo excluido: «{tecnologia}»"
+class GeneratedCv(BaseModel):
+    language: Literal["es", "en"]
+    name: RequiredAiText
+    headline: AiText
+    contact: list[AiText]
+    summary: AiText
+    experience: list[Experience]
+    projects: list[Project]
+    skills: list[SkillGroup]
+    education: list[Education]
+    certifications: list[AiText]
+    languages: list[AiText]
+    warnings: list[AiText]
+    design: Design | None = None
+
+
+def rejection_reason(job: Job, prefs: SavedPreferences) -> str | None:
+    """Check the filters that can be verified without the AI."""
+    if job.type == "post":
+        if "posts" not in prefs.search_types:
+            return "it is a post and posts were not requested"
+    elif "jobs" not in prefs.search_types:
+        return "it is not a post, the only thing requested"
+    elif not any(p.contains(job.host) for p in [*prefs.portals, *prefs.companies]):
+        return f'"{job.host}" is neither one of your portals nor the website of one of your companies'
+    if job.match < prefs.min_match:
+        return f"match {job.match}% below the minimum"
+    if job.work_mode is None:
+        if len(set(prefs.work_modes)) < len(get_args(WorkMode)):
+            return "work mode not stated"
+    elif job.work_mode not in prefs.work_modes:
+        return f'work mode "{job.work_mode}" not accepted'
+    salary = job.max_salary if job.max_salary is not None else job.min_salary
+    if salary is None:
+        if not prefs.accept_unlisted_salary:
+            return "salary not listed"
+    elif salary < prefs.min_salary:
+        return "salary below the minimum"
+    if job.posted_date:
+        days = (date.today() - job.posted_date).days
+        if days > prefs.max_age_days:
+            return f"posted {days} days ago"
+    excluded = {t.casefold() for t in prefs.excluded_technologies}
+    for technology in job.technologies:
+        if technology.casefold() in excluded:
+            return f'asks for something excluded: "{technology}"'
     return None
 
 
-def _simplificar(texto: str) -> str:
-    sin_tildes = unicodedata.normalize("NFKD", texto.casefold())
-    return "".join(c for c in sin_tildes if c.isalnum())
+def _simplify(text: str) -> str:
+    without_accents = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(c for c in without_accents if c.isalnum())
 
 
-class YaAplicadas:
-    """Reconoce las ofertas que ya tienen propuesta, aunque cambie su enlace o estén en otro portal."""
+# Simplified placeholder company names. The Spanish ones stay because portals still publish them.
+_PLACEHOLDER_COMPANIES = (
+    "confidencial", "empresaconfidencial", "empresanoindicada",
+    "confidential", "confidentialcompany", "companynotstated",
+)  # fmt: skip
 
-    def __init__(self, ofertas: list[dict[str, Any]]) -> None:
-        self._claves = {clave_de_oferta(o["url"]) for o in ofertas}
-        # Dónde está publicada cada vacante (puesto y empresa): portal y ubicación.
-        self._vacantes: dict[tuple[str, str], set[tuple[str, str]]] = {}
-        for o in ofertas:
-            vacante = _simplificar(o["puesto"]), _simplificar(o["empresa"])
-            self._vacantes.setdefault(vacante, set()).add(self._lugar(o["url"], o["ubicacion"]))
+
+class AlreadyApplied:
+    """Recognizes jobs that already have an application, even if their link changed or they are on another portal."""
+
+    def __init__(self, jobs: list[dict[str, Any]]) -> None:
+        self._keys = {job_key(j["url"]) for j in jobs}
+        # Where each vacancy (title and company) is published: portal and location.
+        self._vacancies: dict[tuple[str, str], set[tuple[str, str]]] = {}
+        for j in jobs:
+            vacancy = _simplify(j["title"]), _simplify(j["company"])
+            self._vacancies.setdefault(vacancy, set()).add(self._place(j["url"], j["location"]))
 
     @staticmethod
-    def _lugar(url: str, ubicacion: str) -> tuple[str, str]:
+    def _place(url: str, location: str) -> tuple[str, str]:
         portal = ".".join((urlsplit(url).hostname or "").split(".")[-2:])
-        return portal, _simplificar(ubicacion)
+        return portal, _simplify(location)
 
-    def __contains__(self, oferta: Oferta) -> bool:
-        if oferta.clave in self._claves:
+    def __contains__(self, job: Job) -> bool:
+        if job.key in self._keys:
             return True
-        empresa = _simplificar(oferta.empresa)
-        # Sin el nombre de la empresa no se puede afirmar que sea la misma vacante.
-        if not empresa or empresa.startswith(("confidencial", "empresaconfidencial", "empresanoindicada")):
+        company = _simplify(job.company)
+        # Without the company name it cannot be claimed to be the same vacancy.
+        if not company or company.startswith(_PLACEHOLDER_COMPANIES):
             return False
-        portal, ubicacion = self._lugar(oferta.url, oferta.ubicacion)
-        # En el mismo portal, otra ubicación es otra vacante. Entre portales se escribe distinto.
+        portal, location = self._place(job.url, job.location)
+        # On the same portal, another location is another vacancy. Across portals it is written differently.
         return any(
-            portal != otro or ubicacion == donde
-            for otro, donde in self._vacantes.get((_simplificar(oferta.puesto), empresa), ())
+            portal != other or location == where
+            for other, where in self._vacancies.get((_simplify(job.title), company), ())
         )
 
 
-def validar_ofertas(
-    datos: Any, prefs: PreferenciasGuardadas | None = None, aplicadas: YaAplicadas | None = None
-) -> tuple[list[Oferta], list[str]]:
-    """Devuelve las ofertas válidas, ordenadas, y el motivo de cada descarte.
+def validate_jobs(
+    data: Any, prefs: SavedPreferences | None = None, applied: AlreadyApplied | None = None
+) -> tuple[list[Job], list[str]]:
+    """Return the valid jobs, sorted, and the reason for each rejection.
 
-    Con `prefs` aplica además los filtros de la búsqueda.
+    With `prefs` it also applies the search filters.
     """
-    if not isinstance(datos, list):
-        raise ValueError("results.json debe contener una lista de ofertas")
+    if not isinstance(data, list):
+        raise ValueError("results.json must contain a list of jobs")
 
-    validas: list[Oferta] = []
-    descartes: list[str] = []
+    valid: list[Job] = []
+    rejected: list[str] = []
     ids: set[str] = set()
-    for indice, item in enumerate(datos, start=1):
-        nombre = f"oferta {indice}"
-        if isinstance(item, dict) and item.get("puesto"):
-            nombre = f"«{str(item['puesto'])[:100]}» ({str(item.get('empresa'))[:100]})"
+    for index, item in enumerate(data, start=1):
+        label = f"job {index}"
+        if isinstance(item, dict) and item.get("title"):
+            label = f'"{str(item["title"])[:100]}" ({str(item.get("company"))[:100]})'
         try:
-            oferta = Oferta.model_validate(item)
+            job = Job.model_validate(item)
         except ValidationError as exc:
             error = exc.errors()[0]
-            campo = ".".join(str(p) for p in error["loc"]) or "oferta"
-            descartes.append(f"{nombre}: {campo}: {error['msg']}")
+            field = ".".join(str(p) for p in error["loc"]) or "job"
+            rejected.append(f"{label}: {field}: {error['msg']}")
             continue
-        motivo = motivo_descarte(oferta, prefs) if prefs else None
-        if motivo is None and aplicadas and oferta in aplicadas:
-            motivo = "ya tiene una propuesta"
-        if motivo is None and (oferta.id in ids or oferta.clave in ids):
-            motivo = "duplicada"
-        if motivo:
-            descartes.append(f"{nombre}: {motivo}")
+        reason = rejection_reason(job, prefs) if prefs else None
+        if reason is None and applied and job in applied:
+            reason = "already has an application"
+        if reason is None and (job.id in ids or job.key in ids):
+            reason = "duplicate"
+        if reason:
+            rejected.append(f"{label}: {reason}")
             continue
-        ids.update((oferta.id, oferta.clave))
+        ids.update((job.id, job.key))
         if prefs:
-            oferta.portal = next(
-                (p.nombre for p in [*prefs.portales, *prefs.empresas] if p.contiene(oferta.host)),
-                LINKEDIN.nombre,
+            job.portal = next(
+                (p.name for p in [*prefs.portals, *prefs.companies] if p.contains(job.host)),
+                LINKEDIN.name,
             )
-        validas.append(oferta)
+        valid.append(job)
 
-    validas.sort(key=lambda o: o.compatibilidad, reverse=True)
-    if prefs and len(validas) > prefs.maximo_resultados:
-        descartes.append(f"{len(validas) - prefs.maximo_resultados} ofertas por encima del máximo")
-        validas = validas[: prefs.maximo_resultados]
-    return validas, descartes
+    valid.sort(key=lambda j: j.match, reverse=True)
+    if prefs and len(valid) > prefs.max_results:
+        rejected.append(f"{len(valid) - prefs.max_results} jobs above the maximum")
+        valid = valid[: prefs.max_results]
+    return valid, rejected
