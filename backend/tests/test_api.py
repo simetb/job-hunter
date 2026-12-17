@@ -3,10 +3,11 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
+import pypdfium2
 import pytest
 from fastapi.testclient import TestClient
 
-from app.cv_pdf import crear_html
+from app.cv_pdf import crear_html, crear_pdf
 from app.main import create_app
 from pydantic import ValidationError
 
@@ -911,3 +912,8 @@ def test_descartar_el_perfil_de_un_cv(con_cv):
     assert con_cv.delete("/api/profile/draft").json() == []
     assert con_cv.get("/api/profile").json()["contenido"] == ""
     assert tarea(con_cv, tipo="perfil", cv_id="0" * 32).status_code == 409
+
+
+def test_los_metadatos_del_pdf_solo_llevan_el_titulo():
+    with pypdfium2.PdfDocument(crear_pdf(CvGenerado.model_validate(CV))) as pdf:
+        assert {k: v for k, v in pdf.get_metadata_dict().items() if v} == {"Title": "CV Ana Peña"}

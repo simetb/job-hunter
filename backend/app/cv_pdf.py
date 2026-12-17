@@ -187,4 +187,5 @@ def crear_html(cv: CvGenerado) -> str:
 
 
 def crear_pdf(cv: CvGenerado) -> bytes:
-    return HTML(string=crear_html(cv)).write_pdf()
+    # Los metadatos se quedan con el título: el programa utilizado no aporta nada a quien lo recibe.
+    return HTML(string=crear_html(cv)).write_pdf(finisher=lambda _, pdf: pdf.info.pop("Producer", None))
