@@ -224,6 +224,24 @@ def lanzar(
         return None
 
 
+def ha_usado(run_dir: Path, herramienta: str) -> bool:
+    """Si Claude llamó a esa herramienta en la ejecución y no falló."""
+    llamadas, fallidas = set(), set()
+    for linea in (run_dir / "events.jsonl").read_text("utf-8").splitlines():
+        try:
+            contenido = json.loads(linea)["message"]["content"]
+        except (ValueError, KeyError, TypeError):
+            continue
+        for parte in contenido if isinstance(contenido, list) else []:
+            if not isinstance(parte, dict):
+                continue
+            if parte.get("type") == "tool_use" and parte.get("name") == herramienta:
+                llamadas.add(parte.get("id"))
+            elif parte.get("type") == "tool_result" and parte.get("is_error"):
+                fallidas.add(parte.get("tool_use_id"))
+    return bool(llamadas - fallidas)
+
+
 # --- Registro legible ------------------------------------------------------------
 
 
@@ -241,6 +259,8 @@ def _parrafos(texto: str) -> Iterator[str]:
 
 ESPERANDO = "[espera] El portal limita las peticiones: pausa de 10 segundos"
 CHROME = "mcp__claude-in-chrome__"
+# La web muestra un aviso mientras esta sea la última línea.
+ELIGE_CHROME = "[elegir] Hay varios Chrome conectados: pulsa «Conectar» en el que quieras utilizar"
 _AVISO = re.compile(r"Browser extension is not|The server returned HTTP|Permission to use|Error|<tool_use_error>")
 
 
@@ -273,6 +293,8 @@ def _registro_claude(evento: dict) -> Iterator[str]:
             yield f"[abrir] {_corta(datos.get('url'))}"
         elif nombre == "mcp__espera__esperar":
             yield ESPERANDO
+        elif nombre == f"{CHROME}switch_browser":
+            yield ELIGE_CHROME
         elif nombre.startswith(CHROME):
             detalle = datos.get("url") or datos.get("action") or datos.get("query")
             yield f"[chrome] {nombre.removeprefix(CHROME)} {_corta(detalle)}"

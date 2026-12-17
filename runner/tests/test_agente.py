@@ -178,9 +178,10 @@ def aplicar(ejecutar, con_documentos, tmp_path):
     datos = {"puesto": "PUESTO-X", "empresa": "EMPRESA-X", "ubicacion": "Madrid", "url": "https://www.linkedin.com/jobs/view/1234567"}
     (data / "applications.json").write_text(json.dumps([{"id": "1234567", "oferta": datos, "cv": {"id": CV_ID}}]))
 
-    def _aplicar(salida: dict, numero: str = "1234567"):
-        orden = ["candidatura", numero]
-        return ejecutar("claude", evento_final("claude", salida), orden=orden)[0]
+    def _aplicar(salida: dict, numero: str = "1234567", eventos: list[dict] | None = None):
+        plan = evento_final("claude", salida)
+        plan["eventos"] = [*(eventos or []), *plan["eventos"]]
+        return ejecutar("claude", plan, orden=["candidatura", numero])[0]
 
     return _aplicar
 
@@ -487,3 +488,24 @@ def test_el_registro_admite_texto_suelto_en_los_eventos():
     contenido = ["texto", {"type": "tool_result", "content": ["Error: sin conexión", {"type": "image"}]}]
     evento = {"type": "user", "message": {"content": contenido}}
     assert list(cli._registro_claude(evento)) == ["[aviso] Error: sin conexión "]
+
+
+def test_recuerda_el_chrome_que_elige_la_persona(aplicar, tmp_path):
+    chrome = {"id": "2bd3e71e-840a-44f5-9c0f-3704115e0ab5", "nombre": "Portátil"}
+    salida = {"error": None, "estado": "lista", "resumen": "", "pendientes": [], "navegador": chrome}
+    uso = {"type": "tool_use", "id": "t1", "name": "mcp__claude-in-chrome__switch_browser", "input": {}}
+    pregunta = {"type": "assistant", "message": {"content": [uso]}}
+    fallo = {"type": "tool_result", "tool_use_id": "t1", "is_error": True, "content": "nadie respondió"}
+    guardado = tmp_path / "data/navegador.json"
+
+    # La IA no puede elegirlo por su cuenta: solo vale si se ha preguntado y alguien ha respondido.
+    assert aplicar(salida).returncode == 0 and not guardado.exists()
+    aplicar(salida, eventos=[pregunta, {"type": "user", "message": {"content": [fallo]}}])
+    assert not guardado.exists()
+    assert chrome["id"] not in (tmp_path / "stdin").read_text("utf-8")
+
+    r = aplicar(salida, eventos=[pregunta])
+    assert "[elegir] Hay varios Chrome" in r.stdout
+    assert json.loads(guardado.read_text("utf-8")) == chrome
+    aplicar(salida | {"navegador": None})
+    assert chrome["id"] in (tmp_path / "stdin").read_text("utf-8")  # la siguiente oferta ya lo conoce

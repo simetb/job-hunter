@@ -6,6 +6,7 @@ import { Empresas } from './components/Empresas'
 import { Evaluar } from './components/Evaluar'
 import { Documentos } from './components/Documentos'
 import { Mejora } from './components/Mejora'
+import { Navegador } from './components/Navegador'
 import { Progreso } from './components/Progreso'
 import { Propuestas } from './components/Propuestas'
 import { Resultados } from './components/Resultados'
@@ -268,6 +269,7 @@ export default function App() {
                 onEmpresas={(empresas) => actuar(api.guardarEmpresas(empresas), setPrefs)}
                 onRecomendar={() => crearTarea({ tipo: 'empresas' })}
               />
+              <Navegador />
             </div>
           )}
           {vista === 'mejora' &&

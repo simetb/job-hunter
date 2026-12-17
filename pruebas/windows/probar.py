@@ -2,7 +2,7 @@
 
     python probar.py <carpeta de resultados> [--agentes] [--chrome]
 
-Sin opciones prueba el programa completo. `--agentes` añade las pruebas de cada CLI por separado.
+Sin opciones prueba el programa completo. `--agentes` añade las de cada CLI por separado. `--chrome` prueba solo Chrome.
 """
 
 import json
@@ -32,12 +32,19 @@ from sistema import grupo_propio, matar_arbol, salida_utf8  # noqa: E402
 RESULTADOS = Path(sys.argv[1]) / time.strftime("%Y%m%d-%H%M%S")  # cada pasada conserva los suyos
 RESULTADOS.mkdir(parents=True)
 MODELOS = {"claude": "claude-sonnet-5-5", "codex": "gpt-6.2-sol"}
+HERRAMIENTAS = (
+    "tabs_context_mcp", "tabs_create_mcp", "navigate", "get_page_text",
+    "list_connected_browsers", "select_browser", "switch_browser",
+)  # fmt: skip
+NAVEGADOR = json.loads((RUNNER / "apply.schema.json").read_text("utf-8"))["properties"]["navegador"]
 OFERTA = "https://www.chiletrabajos.cl/trabajo/analista-comercial-3948278"
 informe: dict = {}
 
 
 def prueba(nombre: str):
     def decorar(funcion):
+        if "--chrome" in sys.argv and nombre not in ("sistema", "claude: Chrome"):
+            return funcion
         print(f"\n== {nombre}", flush=True)
         (RESULTADOS / "en-curso.txt").write_text(nombre, "utf-8")
         inicio = time.monotonic()
@@ -228,12 +235,14 @@ if "--chrome" in sys.argv:
         esquema = carpeta / "esquema.json"
         texto = {"type": "string"}
         esquema.write_text(json.dumps({
-            "type": "object", "additionalProperties": False, "required": ["titulo", "error"],
-            "properties": {"titulo": texto, "error": texto},
+            "type": "object", "additionalProperties": False, "required": ["titulo", "error", "navegador"],
+            "properties": {"titulo": texto, "error": texto, "navegador": NAVEGADOR},
         }))  # fmt: skip
-        permitidas = ",".join(cli.CHROME + h for h in ("tabs_context_mcp", "tabs_create_mcp", "navigate", "get_page_text"))
+        permitidas = ",".join(cli.CHROME + h for h in HERRAMIENTAS)
         extra = ["--safe-mode", "--chrome", "--tools", "ToolSearch", "--allowedTools", permitidas]
-        prompt = "Con las herramientas de Chrome, abre https://example.com en una pestaña nueva y devuelve el título de la página. Si no puedes, explica el motivo en `error`."
+        prompt = "Con las herramientas de Chrome, abre https://example.com en una pestaña nueva y devuelve el título de la página. Si no puedes, explica el motivo en `error`.\n\n"
+        prompt += (ROOT / "prompts/navegador-prompt.md").read_text("utf-8")
+        print("\n>>> Si aparece una pregunta en Chrome, pulsa «Conectar» en el de este Windows. Tienes 2 minutos.\n", flush=True)
         try:
             return cli.lanzar("claude", prompt, esquema, carpeta, extra, MODELOS["claude"])
         finally:

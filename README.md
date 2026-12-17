@@ -139,6 +139,8 @@ Requisitos adicionales:
 - Chrome abierto con la [extensión de Claude](https://claude.ai/chrome), conectada a la misma cuenta que Claude Code y con permiso para el portal de la oferta.
 - Sesión del portal iniciada en ese Chrome.
 
+Si tu cuenta tiene varios Chrome conectados, por ejemplo en dos equipos, la primera vez aparece una pregunta en cada uno: pulsa «Conectar» en el que quieras utilizar. La elección se guarda en `data/navegador.json` y se cambia en «Ajustes».
+
 Estados: Creando el CV → CV por aprobar (solo si se crea uno por oferta) → En cola → Preparando → Lista para enviar / Faltan datos / Error. A partir de ahí los indicas tú: Enviada, Entrevista, Oferta recibida o Rechazada. La aplicación no los consulta en el portal.
 
 Las ofertas con propuesta, en cualquier estado, dejan de aparecer en los resultados, también en las búsquedas siguientes. Se reconocen por su enlace o por tener el mismo puesto y la misma empresa en otro portal; dentro del mismo portal, además, la misma ubicación. Si quitas una propuesta de la cola, la oferta vuelve a mostrarse.

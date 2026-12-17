@@ -19,6 +19,7 @@ class Documentos:
         self._perfil = data_dir / "profile.md"
         self._plantilla = data_dir / "plantilla.pdf"
         self._datos_plantilla = data_dir / "plantilla.json"
+        self._navegador = data_dir / "navegador.json"
 
     # --- CV ----------------------------------------------------------------
 
@@ -90,6 +91,14 @@ class Documentos:
     def quitar_plantilla(self) -> None:
         self._datos_plantilla.unlink(missing_ok=True)
         self._plantilla.unlink(missing_ok=True)
+
+    # --- Chrome elegido para aplicar, si había varios conectados. Lo escribe el ejecutor ---
+
+    def navegador(self) -> dict[str, Any] | None:
+        return json.loads(self._navegador.read_bytes()) if self._navegador.exists() else None
+
+    def olvidar_navegador(self) -> None:
+        self._navegador.unlink(missing_ok=True)
 
     # --- Perfil --------------------------------------------------------------
 

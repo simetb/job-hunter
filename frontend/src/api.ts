@@ -54,6 +54,8 @@ const pdf = (method: string, archivo: File): RequestInit => ({
 })
 
 export const api = {
+  navegador: () => pedir<{ id: string; nombre: string } | null>('browser'),
+  olvidarNavegador: () => pedir<null>('browser', { method: 'DELETE' }),
   preferencias: () => pedir<Preferences>('preferences'),
   guardarPreferencias: (prefs: Preferences) => pedir<Preferences>('preferences', json('PUT', prefs)),
   guardarPortales: (portales: Portal[]) => pedir<Preferences>('preferences/portales', json('PUT', { portales })),

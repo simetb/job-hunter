@@ -211,6 +211,14 @@ def create_app(data_dir: Path, token: str, puerto: int = 3000) -> FastAPI:
     def ver_plantilla() -> FileResponse:
         return FileResponse(store.docs.ruta_plantilla(), media_type="application/pdf")
 
+    @app.get("/api/browser")
+    def navegador() -> dict[str, Any] | None:
+        return store.docs.navegador()
+
+    @app.delete("/api/browser")
+    def olvidar_navegador() -> None:
+        store.docs.olvidar_navegador()
+
     @app.get("/api/profile")
     def perfil() -> Perfil:
         return Perfil(contenido=store.docs.perfil())

@@ -302,7 +302,28 @@ def tarea(proveedor: str, tarea_id: str = "", modelo: str = "") -> None:
 CHROME = (
     "tabs_context_mcp", "tabs_create_mcp", "navigate", "read_page", "get_page_text",
     "find", "form_input", "computer", "file_upload",
+    "list_connected_browsers", "select_browser", "switch_browser",
 )  # fmt: skip
+NAVEGADOR = "navegador.json"  # el Chrome que eligió la persona cuando había varios conectados
+
+
+def elegir_navegador() -> str:
+    """Parte del prompt que dice qué Chrome usar."""
+    texto = "\n" + instrucciones("navegador")
+    if elegido := leer(NAVEGADOR, None):
+        texto += "\n" + bloque("chrome_elegido_por_el_usuario", compacto(elegido))
+    return texto
+
+
+def recordar_navegador(salida: dict, run_dir: Path) -> None:
+    """Guarda la elección, para no preguntar en cada oferta. Solo si de verdad se ha preguntado."""
+    navegador = salida.get("navegador")
+    if not isinstance(navegador, dict) or not re.fullmatch(r"[\w-]{8,64}", str(navegador.get("id"))):
+        return
+    if not cli.ha_usado(run_dir, f"{cli.CHROME}switch_browser"):
+        return
+    datos = {"id": navegador["id"], "nombre": cli.una_linea(navegador.get("nombre") or "Chrome")[:80]}
+    (DATA / NAVEGADOR).write_text(compacto(datos), "utf-8")
 
 
 def candidatura(oferta_id: str = "", modelo: str = "") -> None:
@@ -329,7 +350,7 @@ def candidatura(oferta_id: str = "", modelo: str = "") -> None:
     adjunto = carpeta / f"{nombre or 'CV'}.pdf"
     shutil.copyfile(DATA / "cvs" / f"{cv_id}.pdf", adjunto)
 
-    prompt = instrucciones("apply") + f"\n---\n\nURL de la oferta: {oferta['url']}\n"
+    prompt = instrucciones("apply") + elegir_navegador() + f"\n---\n\nURL de la oferta: {oferta['url']}\n"
     prompt += f"Archivo que debes adjuntar: {adjunto}\n\n"
     prompt += bloque("oferta", json.dumps(oferta, ensure_ascii=False, indent=2)) + "\n"
     prompt += bloque("cv.pdf", texto or "(sin texto legible)")
@@ -342,6 +363,7 @@ def candidatura(oferta_id: str = "", modelo: str = "") -> None:
     salida = cli.lanzar("claude", prompt, ESQUEMAS / "apply.schema.json", run_dir, extra, modelo)
     if not isinstance(salida, dict) or not isinstance(salida.get("pendientes"), list):
         raise Fallo(SIN_FORMATO.format("claude"))
+    recordar_navegador(salida, run_dir)
     if error := error_de_la_ia(salida):
         raise Fallo(error)
     resultado = {

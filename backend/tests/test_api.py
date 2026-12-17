@@ -1052,3 +1052,11 @@ def test_las_letras_del_cv_van_con_la_aplicacion():
     pdf = pypdfium2.PdfDocument(crear_pdf(CvGenerado.model_validate(CV)))
     objetos = [o for o in pdf[0].get_objects() if isinstance(o, pypdfium2.PdfTextObj)]
     assert {o.get_font().get_family_name() for o in objetos} == {"Lato"}
+
+
+def test_chrome_elegido(api, data):
+    assert api.get("/api/browser").json() is None
+    (data / "navegador.json").write_text('{"id": "abcdefgh", "nombre": "Portátil"}', "utf-8")
+    assert api.get("/api/browser").json()["nombre"] == "Portátil"
+    assert api.delete("/api/browser").status_code == 200
+    assert api.get("/api/browser").json() is None

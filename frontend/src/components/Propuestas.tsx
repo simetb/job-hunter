@@ -78,6 +78,12 @@ function Fila({ propuesta, cvs, moneda, onPreparar, onCambiar, onAprobar, onQuit
       <Etapas propuesta={propuesta} />
 
       {error && <p className="text-fallo max-w-prose text-sm break-words">{error}</p>}
+      {estado === 'preparando' && logs.at(-1)?.startsWith('[elegir]') && (
+        <p role="alert" className="border-acento max-w-prose rounded-lg border p-4 text-sm leading-relaxed">
+          Tu cuenta tiene varios Chrome conectados. Pulsa «Conectar» en el que quieras utilizar: la pregunta aparece en
+          cada uno y espera dos minutos. Tu elección se recordará y puedes cambiarla en «Ajustes».
+        </p>
+      )}
       {!manual && resumen && <p className="max-w-prose text-sm leading-relaxed">{resumen}</p>}
       {!manual && esPublicacion && <ComoAplicar texto={oferta.como_aplicar} />}
       {!manual && !esPublicacion && pendientes.length > 0 && (
