@@ -2,6 +2,7 @@
 
 import os
 import secrets
+from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import unquote
@@ -90,6 +91,10 @@ class NuevaTarea(BaseModel):
     texto: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40_000)] = ""
 
 
+class Importacion(BaseModel):
+    carpeta: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
 class Perfil(BaseModel):
     contenido: str = Field(max_length=MAX_PERFIL)
 
@@ -110,7 +115,10 @@ async def leer_pdf(request: Request, x_nombre: str) -> tuple[bytes, str]:
     return bytes(contenido), Path(unquote(x_nombre)).stem.strip()[:120] or "CV"
 
 
-def create_app(data_dir: Path, token: str, puerto: int = 3000) -> FastAPI:
+def create_app(
+    data_dir: Path, token: str, puerto: int = 3000, importar: Callable[[Path], object] | None = None
+) -> FastAPI:
+    """`importar` copia los datos de otra instalación; solo existe en la versión sin Docker."""
     if len(token) < 32:
         raise RuntimeError("Falta el token del ejecutor; arranca la aplicación con su orden de inicio")
 
@@ -141,6 +149,17 @@ def create_app(data_dir: Path, token: str, puerto: int = 3000) -> FastAPI:
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/installation")
+    def instalacion() -> dict[str, bool]:
+        return {"importar": importar is not None}
+
+    @app.post("/api/installation/import", status_code=204)
+    def importar_datos(datos: Importacion) -> Response:
+        if importar is None:
+            raise HTTPException(404, "Esta instalación no puede importar datos.")
+        store.importar(lambda: importar(Path(datos.carpeta)))
+        return Response(status_code=204)
 
     @app.get("/api/preferences")
     def leer_preferencias() -> PreferenciasGuardadas:

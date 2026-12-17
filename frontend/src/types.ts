@@ -253,6 +253,15 @@ export type TareaMejora = TareaBase<'mejora', Ronda & { cambios: string[]; ofert
   aprobar: boolean
 }
 export type TareaEntrevista = TareaBase<'entrevista', Ronda>
+
+/** Lo que hay instalado en el equipo. */
+export interface Diagnostico {
+  sistema: 'linux' | 'windows' | 'macos'
+  /** `version` es nula si el agente no está instalado. */
+  agentes: Record<Proveedor, { version: string | null; sesion: boolean; problema: string | null }>
+}
+export type TareaDiagnostico = TareaBase<'diagnostico', Diagnostico>
+export type TareaChrome = TareaBase<'chrome', { nombre: string }>
 export type TareaAnalisis = TareaBase<'analisis', Analisis>
 export type TareaRevision = TareaBase<'revision', Revision>
 export type TareaCv = TareaBase<'cv', { cv_id: string }>
@@ -266,11 +275,13 @@ export type Tarea =
   | TareaPortales
   | TareaEmpresas
   | TareaEvaluacion
+  | TareaDiagnostico
+  | TareaChrome
 export type NuevaTarea =
   | { tipo: 'analisis'; oferta_id: string }
   | { tipo: 'revision' | 'perfil'; cv_id: string }
   | { tipo: 'cv'; oferta_id?: string }
-  | { tipo: 'portales' | 'empresas' }
+  | { tipo: 'portales' | 'empresas' | 'diagnostico' | 'chrome' }
   | { tipo: 'evaluacion'; url: string; texto: string }
   | { tipo: 'entrevista' | 'mejora'; respuestas: Respuesta[] }
 

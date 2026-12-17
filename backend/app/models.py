@@ -333,7 +333,7 @@ class Preparacion(BaseModel):
     pendientes: list[TextoIA]
 
 
-TipoTarea = Literal["analisis", "revision", "cv", "entrevista", "perfil", "mejora", "portales", "empresas", "evaluacion"]
+TipoTarea = Literal["analisis", "revision", "cv", "entrevista", "perfil", "mejora", "portales", "empresas", "evaluacion", "diagnostico", "chrome"]
 MAX_PERFIL = 200_000
 
 
@@ -394,6 +394,23 @@ class PortalRecomendado(BaseModel):
     motivo: TextoIA
     # Si la IA pudo leer sus ofertas sin iniciar sesión.
     acceso: Literal["abierto", "limitado", "sin_comprobar"]
+
+
+class Agente(BaseModel):
+    version: str | None  # nula si no está instalado
+    sesion: bool
+    problema: str | None
+
+
+class Diagnostico(BaseModel):
+    """Lo que hay instalado en el equipo. Lo comprueba el ejecutor, sin IA."""
+
+    sistema: Literal["linux", "windows", "macos"]
+    agentes: dict[Proveedor, Agente]
+
+
+class ChromeConectado(BaseModel):
+    nombre: Texto
 
 
 class Escaneo(BaseModel):

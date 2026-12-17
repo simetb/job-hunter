@@ -1060,3 +1060,33 @@ def test_chrome_elegido(api, data):
     assert api.get("/api/browser").json()["nombre"] == "Portátil"
     assert api.delete("/api/browser").status_code == 200
     assert api.get("/api/browser").json() is None
+
+
+def test_comprobaciones_de_la_instalacion(api):
+    agente = {"version": "2.1", "sesion": True, "problema": None}
+    datos = {"sistema": "windows", "agentes": {"claude": agente, "codex": agente | {"version": None, "sesion": False}}}
+    for tipo, resultado in (("diagnostico", datos), ("chrome", {"nombre": "Portátil"})):
+        assert api.post("/api/tasks", json={"tipo": tipo}).status_code == 202
+        trabajo = api.post("/api/runner/claim", headers=AUTH).json()["trabajo"]
+        if tipo == "chrome":
+            assert trabajo["proveedor"] == "claude" and trabajo["modelo"] == "m-busqueda"
+        api.post("/api/runner/finish", headers=AUTH, json={"id": trabajo["id"], "resultado": resultado})
+        tarea = next(t for t in api.get("/api/tasks").json() if t["tipo"] == tipo)
+        assert tarea["estado"] == "completada" and tarea["resultado"] == resultado
+
+
+def test_importar_desde_la_web(tmp_path, api):
+    assert api.get("/api/installation").json() == {"importar": False}
+    assert api.post("/api/installation/import", json={"carpeta": "/x"}).status_code == 404
+
+    llamadas = []
+    datos = tmp_path / "nueva"
+    datos.mkdir()
+    nueva = TestClient(create_app(datos, TOKEN, importar=llamadas.append), base_url="http://localhost:3000")
+    assert nueva.get("/api/installation").json() == {"importar": True}
+    nueva.post("/api/tasks", json={"tipo": "diagnostico"})
+    assert nueva.post("/api/installation/import", json={"carpeta": "/x"}).status_code == 409 and not llamadas
+    trabajo = nueva.post("/api/runner/claim", headers=AUTH).json()["trabajo"]
+    nueva.post("/api/runner/finish", headers=AUTH, json={"id": trabajo["id"], "error": "x"})
+    assert nueva.post("/api/installation/import", json={"carpeta": " /x "}).status_code == 204
+    assert llamadas == [Path("/x")]

@@ -525,3 +525,39 @@ def test_un_evento_inesperado_no_detiene_el_trabajo(ejecutar, provider):
     assert r.returncode == 0, r.stdout + r.stderr
     if provider == "claude":
         assert "[aviso] Herramienta no permitida: browser_batch" in r.stdout
+
+
+def tarea_de(tipo: str, tmp_path: Path) -> list[str]:
+    datos = {"id": "c" * 32, "tipo": tipo, "oferta_id": None, "cv_id": None, "oferta": None}
+    (tmp_path / "data/tasks.json").write_text(json.dumps([datos]))
+    return ["tarea", "claude", "c" * 32]
+
+
+def resultado_de(r) -> dict:
+    return json.loads(r.stdout.splitlines()[-1].removeprefix("RESULTADO: "))
+
+
+def test_diagnostico(ejecutar, tmp_path):
+    orden = tarea_de("diagnostico", tmp_path)
+    r, _ = ejecutar("claude", orden=orden)  # sin ningún agente también responde
+    assert r.returncode == 0, r.stdout + r.stderr
+    ninguno = {"version": None, "sesion": False, "problema": None}
+    assert resultado_de(r)["agentes"] == {"claude": ninguno, "codex": ninguno}
+    ejecutar("codex", {}, sesion=1, orden=orden)
+    r, _ = ejecutar("claude", {}, orden=orden)
+    assert resultado_de(r)["agentes"] == {
+        "claude": {"version": "prueba", "sesion": True, "problema": None},
+        "codex": {"version": "prueba", "sesion": False, "problema": None},
+    }
+    assert not (tmp_path / "args").exists()  # no se ha usado la IA
+
+
+def test_comprobar_chrome(ejecutar, tmp_path):
+    orden = tarea_de("chrome", tmp_path)
+    salida = {"error": None, "nombre": "Portátil", "navegador": None}
+    r, _ = ejecutar("claude", evento_final("claude", salida), orden=orden)
+    assert r.returncode == 0 and resultado_de(r) == {"nombre": "Portátil"}
+    argumentos = (tmp_path / "args").read_text("utf-8")
+    assert "switch_browser" in argumentos and "navigate" not in argumentos and "computer" not in argumentos
+    r, _ = ejecutar("claude", evento_final("claude", salida | {"nombre": ""}), orden=orden)
+    assert r.returncode == 1 and "No hay ningún Chrome conectado" in r.stdout

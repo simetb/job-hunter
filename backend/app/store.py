@@ -4,6 +4,7 @@ import json
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
@@ -15,7 +16,9 @@ from .documentos import Documentos
 from .models import (
     PREFERENCIAS_INICIALES,
     Analisis,
+    ChromeConectado,
     CvGenerado,
+    Diagnostico,
     Entrevista,
     Empresa,
     Escaneo,
@@ -122,6 +125,15 @@ class Store:
         if candidatura := self._buscar(self.candidaturas(), oferta_id):
             return Oferta.model_validate(candidatura["oferta"])
         raise Conflicto("La oferta ya no está disponible.")
+
+    def importar(self, copiar: Callable[[], Any]) -> None:
+        """Sustituye los datos por los de otra instalación. Espera a que no haya nada en marcha."""
+        with self._lock:
+            run = self._leer_run()
+            ocupado = (run and run["estado"] in ACTIVOS) or any(t["estado"] in EN_TAREA for t in self.tareas())
+            if ocupado or any(c["estado"] in EN_PREPARACION for c in self.candidaturas()):
+                raise Conflicto("Hay trabajos en marcha. Espera a que terminen para importar los datos.")
+            copiar()
 
     # --- Búsqueda --------------------------------------------------------
 
@@ -522,7 +534,7 @@ class Store:
                 oferta_id, cv_id = None, self.docs.cv(cv_id)["id"]
             else:
                 cv_id = None
-            if tipo in ("entrevista", "mejora", "portales", "empresas"):
+            if tipo in ("entrevista", "mejora", "portales", "empresas", "diagnostico", "chrome"):
                 oferta_id = None
             if tipo == "evaluacion":
                 if url is None:
@@ -581,6 +593,8 @@ class Store:
                 error=None,
                 logs=[],
             )
+            if tipo == "chrome":  # solo lo controla Claude
+                tarea.update(proveedor="claude", modelo=prefs.modelos.claude.busqueda)
             escribir_json(self.tasks_path, [*tareas, tarea])  # la cola va por orden de llegada
 
     def quitar_evaluacion(self, oferta_id: str) -> None:
@@ -745,6 +759,12 @@ class Store:
     def _aceptar_resultado(self, tarea: dict[str, Any], resultado: Any) -> dict[str, Any]:
         if tarea["tipo"] == "revision":
             return Revision.model_validate(resultado).model_dump()
+
+        if tarea["tipo"] == "diagnostico":
+            return Diagnostico.model_validate(resultado).model_dump()
+
+        if tarea["tipo"] == "chrome":
+            return ChromeConectado.model_validate(resultado).model_dump()
 
         if tarea["tipo"] == "portales":
             return Escaneo.model_validate(resultado).model_dump() | {"busca": tarea["busca"]}

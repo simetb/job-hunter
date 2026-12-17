@@ -20,7 +20,9 @@ Hay dos formas de usarlo, con las mismas funciones y en la misma dirección, htt
 - Sin Docker: Pango, que maqueta los CV (`libpango-1.0-0`, `libpangoft2-1.0-0` y `libharfbuzz-subset0` en Debian; `pango` en Arch), y la web compilada: `cd frontend && npm ci && npm run build`.
 - Con Docker: Docker con Compose.
 
-El primer arranque instala las dependencias de Python en un entorno propio. Comprobado en Linux y, sin Docker, en Windows 11; allí falta confirmar la preparación de propuestas en Chrome. En macOS no se ha probado nada.
+El primer arranque instala las dependencias de Python en un entorno propio. Comprobado en Linux y, sin Docker, en Windows 11; allí, con Chrome, solo se ha probado abrir y leer una página, no preparar una propuesta completa. En macOS no se ha probado nada.
+
+La primera vez se abre «Primeros pasos», que comprueba los agentes de IA instalados y sus sesiones, permite añadir el CV o el perfil, o importar los datos de otra instalación (solo sin Docker), y comprueba la conexión con Chrome. Después se abre desde «Ajustes» → «Comprobar la instalación».
 
 ## Datos de la versión sin Docker
 

@@ -7,6 +7,7 @@ import { Evaluar } from './components/Evaluar'
 import { Documentos } from './components/Documentos'
 import { Mejora } from './components/Mejora'
 import { Navegador } from './components/Navegador'
+import { PrimerosPasos } from './components/PrimerosPasos'
 import { Progreso } from './components/Progreso'
 import { Propuestas } from './components/Propuestas'
 import { Resultados } from './components/Resultados'
@@ -28,6 +29,7 @@ import {
 } from './types'
 
 const VISTAS = {
+  inicio: 'Primeros pasos',
   resultados: 'Resultados',
   evaluar: 'Evaluar oferta',
   mejora: 'Maximizar compatibilidad',
@@ -101,6 +103,7 @@ export default function App() {
     return creada
   }
   const cuenta = {
+    inicio: null,
     resultados: resultados?.ofertas.length ?? 0,
     evaluar: evaluaciones.length,
     mejora: null,
@@ -109,11 +112,21 @@ export default function App() {
     ajustes: null,
   }
 
-  // La de la mejora solo está mientras hay una.
-  const pestanas = (Object.keys(VISTAS) as (keyof typeof VISTAS)[]).filter((v) => v !== 'mejora' || mejora)
+  const preparada = !!prefs?.puestos.length && !!prefs.ubicaciones.length && (!!perfil || cvs.length > 0)
+  // La de la mejora solo está mientras hay una; la de los primeros pasos, hasta completarlos o si se abre.
+  const pestanas = (Object.keys(VISTAS) as (keyof typeof VISTAS)[]).filter(
+    (v) => (v !== 'mejora' || mejora) && (v !== 'inicio' || vista === 'inicio' || (prefs && perfil !== null && !preparada)),
+  )
 
   const cargarPreferencias = useCallback(
-    () => api.preferencias().then(setPrefs, (e) => setError(mensaje(e))),
+    () =>
+      api.preferencias().then(
+        (nuevas) => {
+          setPrefs(nuevas)
+          if (!nuevas.puestos.length) setVista('inicio') // recién instalada
+        },
+        (e) => setError(mensaje(e)),
+      ),
     [],
   )
   useEffect(() => void cargarPreferencias(), [cargarPreferencias])
@@ -217,6 +230,17 @@ export default function App() {
             </p>
           )}
 
+          {vista === 'inicio' && prefs && perfil !== null && (
+            <PrimerosPasos
+              prefs={prefs}
+              tareas={tareas}
+              tienePerfil={!!perfil}
+              totalCvs={cvs.length}
+              onTarea={crearTarea}
+              onDocumentos={() => ver('documentos')}
+              onResultados={() => ver('resultados')}
+            />
+          )}
           {vista === 'documentos' && perfil !== null && (
             <Documentos
               cvs={cvs}
@@ -270,6 +294,17 @@ export default function App() {
                 onRecomendar={() => crearTarea({ tipo: 'empresas' })}
               />
               <Navegador />
+              <section aria-labelledby="titulo-instalacion" className="space-y-3">
+                <h2 id="titulo-instalacion" className="font-semibold">
+                  Instalación
+                </h2>
+                <p className="text-tenue max-w-prose text-sm leading-relaxed">
+                  Comprueba los agentes de IA instalados, sus sesiones y la conexión con Chrome.
+                </p>
+                <button onClick={() => ver('inicio')} className="boton">
+                  Comprobar la instalación
+                </button>
+              </section>
             </div>
           )}
           {vista === 'mejora' &&

@@ -11,7 +11,7 @@ from arranque import ErrorDeArranque
 JSON = ("preferences.json", "results.json", "run.json", "applications.json", "tasks.json", "cvs.json", "plantilla.json")
 OTROS = ("profile.md", "profile.anterior.md", "plantilla.pdf")
 # Si existe alguno, en el destino ya hay trabajo de la persona.
-PROPIOS = ("profile.md", "cvs.json", "applications.json", "results.json", "tasks.json", "plantilla.pdf")
+PROPIOS = ("profile.md", "cvs.json", "applications.json", "results.json", "plantilla.pdf")
 ACTIVOS = {
     "run.json": ("pendiente", "buscando", "filtrando"),
     "tasks.json": ("pendiente", "en_curso"),
@@ -48,7 +48,10 @@ def importar(carpeta: Path, destino: Path, sustituir: bool = False) -> tuple[int
         raise ErrorDeArranque("Esa carpeta es la que ya utiliza esta instalación.")
     _comprobar(origen)
     if not sustituir and any((destino / nombre).exists() for nombre in PROPIOS):
-        raise ErrorDeArranque("Esta instalación ya tiene datos. Añade --sustituir para reemplazarlos; se guarda una copia.")
+        raise ErrorDeArranque(
+            "Esta instalación ya tiene datos. Desde un terminal se pueden reemplazar, con copia de los actuales: "
+            "programa.py importar CARPETA --sustituir"
+        )
 
     destino.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     # Se completa aparte: si algo falla, los datos actuales no cambian.

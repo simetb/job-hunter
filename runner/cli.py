@@ -65,6 +65,34 @@ def comprobar(proveedor: str) -> str:
     return ruta
 
 
+def diagnostico() -> dict[str, Any]:
+    """Qué agentes hay instalados y si tienen la sesión iniciada. No consume cuota."""
+    agentes = {}
+    for proveedor, (estado, _) in SESION.items():
+        datos: dict[str, Any] = {"version": None, "sesion": False, "problema": None}
+        agentes[proveedor] = datos
+        try:
+            if not (ruta := localizar(proveedor)):
+                continue
+            opciones = {"env": entorno(), "stdin": subprocess.DEVNULL, "capture_output": True, "timeout": 30}
+            version = subprocess.run([ruta, "--version"], check=False, **opciones)
+            texto = version.stdout.decode("utf-8", "replace")
+            numero = re.search(r"\d+(\.\d+)+", texto)
+            if version.returncode != 0 or not texto.strip():
+                datos["problema"] = f"Está instalado, pero no se puede ejecutar (código {version.returncode})."
+                continue
+            datos["version"] = numero[0] if numero else una_linea(texto).strip()[:60]
+            datos["sesion"] = subprocess.run([ruta, *estado], check=False, **opciones).returncode == 0
+        except Fallo as exc:
+            datos["problema"] = str(exc)
+        except subprocess.TimeoutExpired:
+            datos["problema"] = "No responde. Ejecútalo una vez desde un terminal para comprobar qué ocurre."
+        except OSError as exc:
+            datos["problema"] = f"No se puede ejecutar: {exc}"
+    sistema = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
+    return {"sistema": sistema, "agentes": agentes}
+
+
 def comprobar_modelo(modelo: str) -> str:
     """Vacío: el predeterminado de la CLI."""
     if modelo and not re.fullmatch(r"[A-Za-z0-9][\[\]A-Za-z0-9._-]{0,79}", modelo):

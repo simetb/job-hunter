@@ -167,11 +167,19 @@ def servir() -> int:
         preparar_entorno()
         sys.path.insert(0, str(ROOT / "backend"))
         import uvicorn
+        from app.archivos import Conflicto
         from app.main import create_app
         from app.web import servir_web
 
         DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
-        app = create_app(DATA, preparar_token(), PUERTO)
+
+        def importar_aqui(carpeta: Path) -> None:
+            try:
+                importar(carpeta, DATA)
+            except (ErrorDeArranque, OSError) as exc:
+                raise Conflicto(str(exc)) from exc
+
+        app = create_app(DATA, preparar_token(), PUERTO, importar_aqui)
         servir_web(app, carpeta_web())
         servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PUERTO, access_log=False))
         # Fuera del hilo principal, uvicorn no captura las señales: el orden del cierre se decide aquí.

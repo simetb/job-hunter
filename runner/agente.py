@@ -227,8 +227,6 @@ def prompt_de_tarea(tarea: dict, tareas: list[dict]) -> str:
 
 
 def tarea(proveedor: str, tarea_id: str = "", modelo: str = "") -> None:
-    cli.comprobar(proveedor)
-    cli.comprobar_modelo(modelo)
     if not re.fullmatch(r"[0-9a-f]{32}", tarea_id):
         raise Fallo("Identificador de tarea no válido.")
     tareas = leer("tasks.json", [])
@@ -236,6 +234,14 @@ def tarea(proveedor: str, tarea_id: str = "", modelo: str = "") -> None:
     if datos is None:
         raise Fallo("La tarea no está en tasks.json.")
     tipo = datos["tipo"]
+    if tipo == "diagnostico":  # no usa ninguna IA
+        print(f"RESULTADO: {compacto(cli.diagnostico())}")
+        return
+    cli.comprobar(proveedor)
+    cli.comprobar_modelo(modelo)
+    if tipo == "chrome":
+        comprobar_chrome(modelo)
+        return
     esquema = ESQUEMAS / f"{tipo}.schema.json"
     if not re.fullmatch(r"[a-z]+", tipo) or not esquema.is_file():
         raise Fallo("Tipo de tarea no admitido.")
@@ -324,6 +330,24 @@ def recordar_navegador(salida: dict, run_dir: Path) -> None:
         return
     datos = {"id": navegador["id"], "nombre": cli.una_linea(navegador.get("nombre") or "Chrome")[:80]}
     (DATA / NAVEGADOR).write_text(compacto(datos), "utf-8")
+
+
+def comprobar_chrome(modelo: str) -> None:
+    """Comprueba que Claude llega al Chrome de la persona, sin abrir ninguna página."""
+    run_dir = preparar("last-task")
+    herramientas = ("list_connected_browsers", "select_browser", "switch_browser")
+    permitidas = ",".join(f"{cli.CHROME}{h}" for h in herramientas)
+    extra = ["--safe-mode", "--chrome", "--tools", "ToolSearch", "--allowedTools", permitidas]
+    prompt = instrucciones("chrome") + elegir_navegador()
+    salida = cli.lanzar("claude", prompt, ESQUEMAS / "chrome.schema.json", run_dir, extra, modelo)
+    if not isinstance(salida, dict):
+        raise Fallo(SIN_FORMATO.format("claude"))
+    recordar_navegador(salida, run_dir)
+    if error := error_de_la_ia(salida):
+        raise Fallo(error)
+    if not (nombre := cli.una_linea(salida.get("nombre") or "").strip()):
+        raise Fallo("No hay ningún Chrome conectado a esta cuenta.")
+    print(f"RESULTADO: {compacto({'nombre': nombre[:80]})}")
 
 
 def candidatura(oferta_id: str = "", modelo: str = "") -> None:

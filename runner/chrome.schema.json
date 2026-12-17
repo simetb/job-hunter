@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["error", "nombre", "navegador"],
+  "properties": {
+    "error": { "type": ["string", "null"] },
+    "nombre": { "type": "string" },
+    "navegador": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["id", "nombre"],
+      "properties": { "id": { "type": "string" }, "nombre": { "type": "string" } }
+    }
+  }
+}
