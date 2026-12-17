@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["perfil", "preguntas"],
+  "properties": {
+    "perfil": { "type": "string" },
+    "preguntas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pregunta", "ayuda"],
+        "properties": {
+          "pregunta": { "type": "string" },
+          "ayuda": { "type": "string" }
+        }
+      }
+    }
+  }
+}

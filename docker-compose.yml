@@ -1,0 +1,37 @@
+name: job-hunter
+
+services:
+  backend:
+    build: ./backend
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}" # los archivos de data/ siguen siendo tuyos
+    environment:
+      TZ: ${TZ:-Europe/Madrid}
+    volumes:
+      - ./data:/data
+    secrets:
+      - runner_token
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:3000:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+secrets:
+  runner_token:
+    file: ./.runtime/runner-token

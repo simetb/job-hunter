@@ -1,0 +1,11 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["error", "estado", "resumen", "pendientes"],
+  "properties": {
+    "error": { "type": ["string", "null"] },
+    "estado": { "type": "string", "enum": ["lista", "requiere_accion"] },
+    "resumen": { "type": "string" },
+    "pendientes": { "type": "array", "items": { "type": "string" } }
+  }
+}

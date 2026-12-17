@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "perfil",
+    "avisos"
+  ],
+  "properties": {
+    "perfil": {
+      "type": "string",
+      "description": "Markdown completo"
+    },
+    "avisos": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

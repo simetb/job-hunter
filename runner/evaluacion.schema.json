@@ -1,0 +1,87 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "error",
+    "oferta"
+  ],
+  "properties": {
+    "error": {
+      "type": "string",
+      "description": "Vacío si se ha podido leer la oferta"
+    },
+    "oferta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "puesto",
+        "empresa",
+        "ubicacion",
+        "modalidad",
+        "salario_minimo",
+        "salario_maximo",
+        "fecha_publicacion",
+        "tecnologias",
+        "como_aplicar",
+        "activa"
+      ],
+      "properties": {
+        "puesto": {
+          "type": "string"
+        },
+        "empresa": {
+          "type": "string"
+        },
+        "ubicacion": {
+          "type": "string"
+        },
+        "modalidad": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "remoto",
+            "hibrido",
+            "presencial",
+            null
+          ]
+        },
+        "salario_minimo": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "salario_maximo": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "fecha_publicacion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "AAAA-MM-DD"
+        },
+        "tecnologias": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "como_aplicar": {
+          "type": "string"
+        },
+        "activa": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

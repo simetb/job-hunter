@@ -1,0 +1,264 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "idioma",
+    "nombre",
+    "titular",
+    "contacto",
+    "resumen",
+    "experiencia",
+    "proyectos",
+    "habilidades",
+    "educacion",
+    "certificaciones",
+    "idiomas",
+    "avisos",
+    "diseno"
+  ],
+  "properties": {
+    "idioma": {
+      "type": "string",
+      "enum": [
+        "es",
+        "en"
+      ]
+    },
+    "nombre": {
+      "type": "string"
+    },
+    "titular": {
+      "type": "string"
+    },
+    "contacto": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "resumen": {
+      "type": "string"
+    },
+    "experiencia": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "puesto",
+          "empresa",
+          "ubicacion",
+          "periodo",
+          "logros"
+        ],
+        "properties": {
+          "puesto": {
+            "type": "string"
+          },
+          "empresa": {
+            "type": "string"
+          },
+          "ubicacion": {
+            "type": "string"
+          },
+          "periodo": {
+            "type": "string"
+          },
+          "logros": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "proyectos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "nombre",
+          "descripcion"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "descripcion": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "habilidades": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "categoria",
+          "elementos"
+        ],
+        "properties": {
+          "categoria": {
+            "type": "string"
+          },
+          "elementos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "educacion": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "titulo",
+          "centro",
+          "periodo"
+        ],
+        "properties": {
+          "titulo": {
+            "type": "string"
+          },
+          "centro": {
+            "type": "string"
+          },
+          "periodo": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "certificaciones": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "idiomas": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "avisos": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "diseno": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "secciones",
+            "lado_lateral",
+            "fuente",
+            "color_principal",
+            "fondo_cabecera",
+            "fondo_lateral",
+            "cabecera_centrada",
+            "titulos_mayusculas",
+            "titulos_subrayados"
+          ],
+          "properties": {
+            "secciones": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "clave",
+                  "titulo",
+                  "columna"
+                ],
+                "properties": {
+                  "clave": {
+                    "type": "string",
+                    "enum": [
+                      "contacto",
+                      "resumen",
+                      "experiencia",
+                      "proyectos",
+                      "habilidades",
+                      "educacion",
+                      "certificaciones",
+                      "idiomas"
+                    ]
+                  },
+                  "titulo": {
+                    "type": "string"
+                  },
+                  "columna": {
+                    "type": "string",
+                    "enum": [
+                      "principal",
+                      "lateral"
+                    ]
+                  }
+                }
+              }
+            },
+            "lado_lateral": {
+              "type": "string",
+              "enum": [
+                "izquierda",
+                "derecha"
+              ]
+            },
+            "fuente": {
+              "type": "string",
+              "enum": [
+                "sans",
+                "serif"
+              ]
+            },
+            "color_principal": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "#rrggbb"
+            },
+            "fondo_cabecera": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "#rrggbb"
+            },
+            "fondo_lateral": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "#rrggbb"
+            },
+            "cabecera_centrada": {
+              "type": "boolean"
+            },
+            "titulos_mayusculas": {
+              "type": "boolean"
+            },
+            "titulos_subrayados": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

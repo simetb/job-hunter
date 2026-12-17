@@ -1,0 +1,10 @@
+# Datos personales, estado local y secretos: nunca se versionan
+/data/
+.runtime/
+
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+.venv/
+*.tsbuildinfo

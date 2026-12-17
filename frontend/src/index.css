@@ -1,0 +1,67 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
+  --color-fondo: #15171b;
+  --color-panel: #1b1e23;
+  --color-campo: #22262c;
+  --color-linea: #30353d;
+  --color-texto: #eceae6;
+  --color-tenue: #a0a5ad;
+  --color-acento: #f0a36b;
+  --color-fallo: #f08a80;
+}
+
+@layer base {
+  body {
+    @apply bg-fondo text-texto font-sans antialiased;
+  }
+  button,
+  [type='checkbox'],
+  [type='radio'],
+  [type='range'],
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-acento);
+    outline-offset: 2px;
+  }
+  input {
+    accent-color: var(--color-acento);
+  }
+}
+
+@utility campo {
+  @apply bg-campo border-linea w-full rounded-md border px-3 py-2 text-sm;
+}
+
+@utility etiqueta {
+  @apply mb-1.5 block text-sm font-medium;
+}
+
+@utility boton {
+  @apply border-linea hover:border-tenue rounded-md border px-3 py-1.5 text-sm font-medium disabled:pointer-events-none disabled:opacity-50;
+}
+
+@utility boton-acento {
+  @apply border-acento text-acento hover:border-acento hover:bg-acento hover:text-fondo;
+}
+
+/* Flecha del flujograma que lleva al paso en curso. */
+.flujo-activo {
+  stroke-dasharray: 4 5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flujo-activo {
+    animation: flujo 0.6s linear infinite;
+  }
+}
+@keyframes flujo {
+  to {
+    stroke-dashoffset: -9;
+  }
+}

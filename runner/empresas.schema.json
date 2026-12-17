@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "resumen",
+    "empresas"
+  ],
+  "properties": {
+    "resumen": {
+      "type": "string"
+    },
+    "empresas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "nombre",
+          "sector",
+          "pais",
+          "web",
+          "motivo",
+          "vacantes_confirmadas"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string"
+          },
+          "sector": {
+            "type": "string"
+          },
+          "pais": {
+            "type": "string"
+          },
+          "web": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo el dominio de su página de empleo, como careers.empresa.com"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "vacantes_confirmadas": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "error",
+    "resumen",
+    "ofertas"
+  ],
+  "properties": {
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "resumen": {
+      "type": "string"
+    },
+    "ofertas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "puesto",
+          "empresa",
+          "ubicacion",
+          "modalidad",
+          "salario_minimo",
+          "salario_maximo",
+          "fecha_publicacion",
+          "tecnologias",
+          "compatibilidad",
+          "motivo_compatibilidad",
+          "requisitos_faltantes",
+          "como_aplicar",
+          "url",
+          "estado"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "puesto": {
+            "type": "string"
+          },
+          "empresa": {
+            "type": "string"
+          },
+          "ubicacion": {
+            "type": "string"
+          },
+          "modalidad": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "remoto",
+              "hibrido",
+              "presencial",
+              null
+            ]
+          },
+          "salario_minimo": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "salario_maximo": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "fecha_publicacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "AAAA-MM-DD"
+          },
+          "tecnologias": {
+            "type": "array",
+            "description": "Habilidades, herramientas o conocimientos que pide la oferta, de cualquier profesión",
+            "items": {
+              "type": "string"
+            }
+          },
+          "compatibilidad": {
+            "type": "integer",
+            "description": "De 0 a 100"
+          },
+          "motivo_compatibilidad": {
+            "type": "string"
+          },
+          "requisitos_faltantes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "como_aplicar": {
+            "type": "string",
+            "description": "Solo en publicaciones: medio que indican para postular"
+          },
+          "url": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "nueva"
+            ]
+          }
+        }
+      }
+    }
+  }
+}
