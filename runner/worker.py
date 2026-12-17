@@ -172,6 +172,12 @@ def ejecutar(backend: Backend, trabajo: dict) -> tuple[str | None, dict | None]:
     return None, resultado
 
 
+def vigilar_padre() -> None:
+    """La entrada se cierra cuando desaparece el programa que lanzó el ejecutor, aunque sea de golpe."""
+    os.read(0, 1)  # sin el búfer de sys.stdin, que bloquearía la salida de Python
+    PARADA.touch()
+
+
 def main() -> int:
     salida_utf8()
     if es_root():
@@ -182,6 +188,8 @@ def main() -> int:
             print("Ya hay un ejecutor en marcha.", file=sys.stderr)
             return 1
         PARADA.unlink(missing_ok=True)
+        if "--con-padre" in sys.argv:
+            threading.Thread(target=vigilar_padre, daemon=True).start()
 
         backend = Backend((RUNTIME / "runner-token").read_text("utf-8").strip())
         signal.signal(signal.SIGTERM, detener)

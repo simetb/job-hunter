@@ -116,8 +116,8 @@ export function Empresas({ prefs, escaneo, onEmpresas, onRecomendar }: Props) {
           Empresas recomendadas
         </h2>
         <p className="text-tenue max-w-prose text-sm leading-relaxed">
-          La IA busca en internet qué empresas contratan {puestos.join(', ')} en {ubicaciones.join(', ')}, y localiza su
-          página de empleo.
+          La IA busca en internet qué empresas contratan {puestos.join(', ') || 'tus puestos'} en{' '}
+          {ubicaciones.join(', ') || 'tus ubicaciones'}, y localiza su página de empleo.
         </p>
         <div className="flex flex-wrap gap-2">
           <button

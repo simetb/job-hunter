@@ -1004,3 +1004,46 @@ def test_mejorar_requiere_perfil_y_ofertas(con_cv):
     assert empezar_mejora(con_cv, "1000001", "7654321").status_code == 409  # no existe
     assert empezar_mejora(con_cv).status_code == 422
     assert con_cv.get("/api/tasks").json() == []
+
+
+def test_primer_arranque_sin_preferencias(tmp_path):
+    api = TestClient(create_app(tmp_path, TOKEN), base_url="http://localhost:3000")
+    iniciales = api.get("/api/preferences").json()
+    assert iniciales["puestos"] == [] and iniciales["ubicaciones"] == []
+    for ruta, datos in (("search", None), ("tasks", {"tipo": "portales"}), ("tasks", {"tipo": "empresas"})):
+        r = api.post(f"/api/{ruta}", json=datos)
+        assert r.status_code == 409 and "al menos un puesto" in r.json()["detail"]
+    assert api.put("/api/preferences/portales", json={"portales": iniciales["portales"]}).status_code == 200
+    assert api.put("/api/preferences", json=iniciales).status_code == 422
+    assert api.put("/api/preferences", json=iniciales | {"puestos": ["Analista"], "ubicaciones": ["Chile"]}).status_code == 200
+    assert api.post("/api/search").status_code == 202
+
+
+def test_la_web_se_sirve_con_las_cabeceras_de_nginx(tmp_path):
+    from app.web import CABECERAS, servir_web
+
+    nginx = (Path(__file__).parents[2] / "frontend/nginx.conf").read_text("utf-8")
+    assert all(valor in nginx for valor in CABECERAS.values())
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<p>hola</p>", "utf-8")
+    (web / "a.js").write_text("1", "utf-8")
+    (tmp_path / "data").mkdir()
+    app = create_app(tmp_path / "data", TOKEN, 4321)
+    servir_web(app, web)
+    api = TestClient(app, base_url="http://localhost:4321")
+    inicio = api.get("/")
+    assert "hola" in inicio.text and inicio.headers["cache-control"] == "no-cache"
+    assert api.get("/a.js").headers["content-type"].startswith("text/javascript")
+    for respuesta in (inicio, api.get("/api/health")):
+        assert CABECERAS.items() <= {c: respuesta.headers.get(c) for c in CABECERAS}.items()
+    assert api.get("/../data/preferences.json").status_code == 404
+    assert api.get("/api/health", headers={"Origin": "http://localhost:3000"}).status_code == 403
+    assert api.get("/api/health", headers={"Origin": "http://localhost:4321"}).status_code == 200
+    assert api.get("/", headers={"Host": "otra.web"}).status_code == 400
+
+
+def test_las_letras_del_cv_van_con_la_aplicacion():
+    pdf = pypdfium2.PdfDocument(crear_pdf(CvGenerado.model_validate(CV)))
+    objetos = [o for o in pdf[0].get_objects() if isinstance(o, pypdfium2.PdfTextObj)]
+    assert {o.get_font().get_family_name() for o in objetos} == {"Lato"}

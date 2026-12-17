@@ -2,20 +2,41 @@
 
 PoC que busca empleo en LinkedIn y en los portales que elijas con la CLI de IA que ya tienes instalada (Claude Code o Codex) y muestra las ofertas en una web local.
 
-```bash
-python3 job_hunter.py iniciar   # http://localhost:3000
-python3 job_hunter.py detener   # detiene también la búsqueda en curso
-```
+Hay dos formas de usarlo, con las mismas funciones y en la misma dirección, http://localhost:3000. No pueden estar abiertas a la vez.
 
-En Linux y macOS, `./start.sh` y `./stop.sh` hacen lo mismo.
+| | Sin Docker | Con Docker |
+|---|---|---|
+| Abrir | `python3 programa.py abrir` | `python3 job_hunter.py iniciar` o `./start.sh` |
+| Cerrar (interrumpe el trabajo en curso) | `python3 programa.py cerrar` | `python3 job_hunter.py detener` o `./stop.sh` |
+| Datos | Carpeta de datos del usuario (ver abajo) | `data/`, junto al código |
+| Registro | `runtime/programa.log` | `.runtime/worker.log` y `docker compose logs` |
 
 ## Requisitos
 
-- Docker con Compose y Python 3.10 o posterior (en Debian y Ubuntu, también el paquete `python3-venv`).
-- Comprobado en Linux. El código está preparado para Windows y macOS, pero aún no se ha probado en ellos.
+- Python 3.10 o posterior (en Debian y Ubuntu, también el paquete `python3-venv`).
 - `claude` o `codex` en el PATH, con la sesión iniciada (`claude auth login` o `codex login`).
+- Sin Docker: Pango, que maqueta los CV (`libpango-1.0-0`, `libpangoft2-1.0-0` y `libharfbuzz-subset0` en Debian; `pango` en Arch), y la web compilada: `cd frontend && npm ci && npm run build`.
+- Con Docker: Docker con Compose.
 
-El primer arranque instala en `.runtime/venv` las dependencias del ejecutor (`runner/requirements.txt`), que leen los PDF.
+El primer arranque instala las dependencias de Python en un entorno propio. Comprobado en Linux. En Windows 11 se han comprobado las CLI, la lectura de PDF y la cancelación; el programa completo, todavía no. En macOS no se ha probado nada.
+
+## Datos de la versión sin Docker
+
+| Sistema | Carpeta |
+|---|---|
+| Linux | `~/.local/share/job-hunter` |
+| Windows | `%LOCALAPPDATA%\JobHunter` |
+| macOS | `~/Library/Application Support/JobHunter` |
+
+Dentro están `data/` y `runtime/`, que equivale a `.runtime/` en el resto de este documento. Para traer los datos de otra instalación, con las dos cerradas:
+
+```bash
+python3 programa.py importar <carpeta de la otra instalación>
+```
+
+La otra instalación no cambia. Si ya hay datos, hace falta `--sustituir`, que conserva los anteriores en `data.anterior-<fecha>`.
+
+`JOB_HUNTER_HOME` cambia la carpeta y `JOB_HUNTER_PUERTO`, el puerto. Las dos deben tener el mismo valor al abrir y al cerrar.
 
 ## Cómo funciona
 
@@ -25,6 +46,8 @@ Navegador ──> frontend (nginx, 127.0.0.1:3000) ──> backend (FastAPI) ─
                     runner/worker.py (anfitrión) ──────┘                     │
                          └── agente.py ──> claude | codex ───────────────────┘
 ```
+
+Sin Docker, `programa.py` hace de frontend y de backend en un solo proceso y mantiene en marcha `worker.py`. Si el programa desaparece, el ejecutor termina.
 
 1. «Buscar empleo» crea una búsqueda pendiente con el proveedor guardado en `preferences.json`.
 2. `worker.py` consulta al backend cada 2 segundos, la reclama y ejecuta `agente.py buscar <proveedor> <modelo>`.
@@ -97,7 +120,7 @@ Al terminar una búsqueda se comparan solas las 3 mejores ofertas a partir del 8
 
 Solo se añade lo que respondes: no se inventa experiencia para llegar a un porcentaje. El objetivo que eliges es una referencia en pantalla y no se envía a la IA. Los porcentajes son estimaciones. Solo puede haber una mejora en curso; para ver el porcentaje nuevo en la propia oferta, repite su análisis. Las instrucciones están en `prompts/mejora-prompt.md`.
 
-**Plantilla.** Puedes subir un CV de referencia para que los que cree la IA se le parezcan. La IA recibe su texto y una imagen de las dos primeras páginas, y devuelve una descripción del diseño (columnas, colores, orden y nombre de las secciones, tipo de letra) que el backend aplica. No es una copia exacta: no se reproducen fotos, iconos ni gráficos, y la letra es Lato o Liberation Serif. El contenido sale solo de tu perfil. Se guarda en `data/plantilla.pdf`.
+**Plantilla.** Puedes subir un CV de referencia para que los que cree la IA se le parezcan. La IA recibe su texto y una imagen de las dos primeras páginas, y devuelve una descripción del diseño (columnas, colores, orden y nombre de las secciones, tipo de letra) que el backend aplica. No es una copia exacta: no se reproducen fotos, iconos ni gráficos, y la letra es Lato o Liberation Serif, incluidas en `backend/app/fuentes`. El contenido sale solo de tu perfil. Se guarda en `data/plantilla.pdf`.
 
 Las tareas las ejecuta `runner/agente.py tarea` con el proveedor elegido, de una en una. La IA devuelve el contenido del CV como JSON y el backend lo maqueta en PDF con WeasyPrint. Los prompts están en `prompts/{analisis,evaluacion,revision,cv,perfil,mejora,entrevista,portales,empresas}-prompt.md`.
 
@@ -156,6 +179,7 @@ Variables opcionales, leídas al arrancar el ejecutor: `JOB_HUNTER_TIMEOUT`, lí
 
 - Solo se publica `127.0.0.1:3000`. El backend rechaza otros hosts y orígenes.
 - El ejecutor se autentica con un token aleatorio (`.runtime/runner-token`, permisos 600) y solo acepta `claude`, `codex`, un nombre de modelo, un número de oferta o un identificador de tarea, todos con formato comprobado. No recibe comandos.
+- Sin Docker, el backend se ejecuta con tu usuario, sin el aislamiento de un contenedor. Escucha solo en `127.0.0.1`.
 - Los contenedores no tienen acceso al socket de Docker ni a las credenciales de las CLI.
 - El agente de búsqueda no puede ejecutar comandos ni recibe herramientas para leer tus archivos de texto, así que el contenido de una web no puede usarlo para actuar en tu equipo.
 - El agente de propuestas sí actúa en tu Chrome, con tu sesión. No tiene shell, JavaScript ni lectura de archivos, pero que no pulse «Enviar» depende de las instrucciones del prompt, no de un bloqueo técnico. Vigila las primeras ejecuciones.

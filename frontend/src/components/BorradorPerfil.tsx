@@ -38,7 +38,7 @@ export function BorradorPerfil({ tarea, hayPerfil, onReintentar, onGuardar, onDe
           <p className="text-tenue max-w-prose leading-relaxed">
             Después de guardarlo podrás editarlo o completarlo con preguntas.
             {hayPerfil &&
-              ' Incluye los datos de tu perfil actual y los que aporta el CV. Se conserva una copia del anterior en data/profile.anterior.md.'}
+              ' Incluye los datos de tu perfil actual y los que aporta el CV. Se conserva una copia del anterior en la carpeta de datos (profile.anterior.md).'}
           </p>
         </>
       )}

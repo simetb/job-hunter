@@ -189,7 +189,7 @@ export function Mejora({ tarea, tareas, onResponder, onTerminar, onDescartar }: 
               (tarea.aprobar
                 ? 'Cada CV esperará tu aprobación en «Propuestas aplicadas». '
                 : 'Las propuestas se prepararán sin esperar tu aprobación. ')}
-            Se conserva una copia del perfil anterior en data/profile.anterior.md.
+            Se conserva una copia del perfil anterior en la carpeta de datos (profile.anterior.md).
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <button

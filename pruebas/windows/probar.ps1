@@ -7,5 +7,7 @@ $base = "$env:USERPROFILE\job-hunter-prueba"
 robocopy (Resolve-Path "$PSScriptRoot\..\..").ProviderPath "$base\app" /MIR /XD resultados venv /NFL /NDL /NJH /NJS | Out-Null
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + [Environment]::GetEnvironmentVariable('Path', 'Machine')
 Set-Location $base
+Write-Host 'Actualizando las dependencias...'
+& "$base\venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -r "$base\app\backend\requirements-dev.txt" -r "$base\app\runner\requirements.txt"
 $extra = @(); if ($Chrome) { $extra += '--chrome' }
 & "$base\venv\Scripts\python.exe" "$base\app\pruebas\windows\probar.py" $resultados @extra

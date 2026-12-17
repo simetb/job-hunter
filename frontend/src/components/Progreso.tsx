@@ -39,8 +39,7 @@ export function Progreso({ estado: { busqueda, ejecutor_conectado } }: { estado:
     <section aria-label="Estado de la búsqueda" className="space-y-3">
       {!ejecutor_conectado && (
         <p role="alert" className="border-fallo text-fallo rounded-md border px-4 py-3 text-sm">
-          El ejecutor local no está conectado y las búsquedas no avanzarán. Inícialo con{' '}
-          <code>./start.sh</code>.
+          El ejecutor local no está conectado y las búsquedas no avanzarán. Cierra Job Hunter y vuelve a abrirlo.
         </p>
       )}
 

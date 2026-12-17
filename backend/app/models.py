@@ -146,7 +146,9 @@ class Modelos(BaseModel):
 TipoBusqueda = Literal["ofertas", "publicaciones"]
 
 
-class Preferences(BaseModel):
+class PreferenciasGuardadas(BaseModel):
+    """Lo que hay en preferences.json. Recién instalada la aplicación, aún sin puestos ni ubicaciones."""
+
     model_config = ConfigDict(extra="forbid")
 
     # ofertas: las de los portales. publicaciones: las del muro de empresas y reclutadores en LinkedIn.
@@ -154,11 +156,11 @@ class Preferences(BaseModel):
     portales: Portales = [LINKEDIN]
     # Tienen prioridad en la búsqueda, pero no la limitan.
     empresas: Empresas = []
-    puestos: Annotated[ListaTexto, Field(min_length=1)]
+    puestos: ListaTexto
     salario_minimo: int = Field(ge=0, le=100_000_000_000)  # hay monedas con importes muy altos (CLP, COP…)
     moneda: str = Field(pattern=r"^[A-Z]{3}$")
     aceptar_salario_no_publicado: bool
-    ubicaciones: Annotated[ListaTexto, Field(min_length=1)]
+    ubicaciones: ListaTexto
     modalidades: list[Modalidad] = Field(min_length=1)
     # Habilidades, herramientas o sectores de cualquier profesión, no solo tecnologías.
     tecnologias_preferidas: ListaTexto
@@ -175,6 +177,30 @@ class Preferences(BaseModel):
 
     def modelo(self, uso: Literal["busqueda", "analisis", "cv"]) -> str:
         return getattr(getattr(self.modelos, self.proveedor_ia), uso)
+
+
+class Preferences(PreferenciasGuardadas):
+    """Las que guarda la persona: con todo lo necesario para buscar."""
+
+    puestos: Annotated[ListaTexto, Field(min_length=1)]
+    ubicaciones: Annotated[ListaTexto, Field(min_length=1)]
+
+
+PREFERENCIAS_INICIALES = PreferenciasGuardadas(
+    puestos=[],
+    salario_minimo=0,
+    moneda="EUR",
+    aceptar_salario_no_publicado=True,
+    ubicaciones=[],
+    modalidades=["remoto", "hibrido", "presencial"],
+    tecnologias_preferidas=[],
+    tecnologias_excluidas=[],
+    nivel_experiencia=["junior", "mid-level", "senior"],
+    antiguedad_maxima_dias=30,
+    compatibilidad_minima=60,
+    maximo_resultados=20,
+    proveedor_ia="claude",
+)
 
 
 def url_de_oferta(value: str) -> str:
@@ -593,7 +619,7 @@ class CvGenerado(BaseModel):
     diseno: Diseno | None = None
 
 
-def motivo_descarte(oferta: Oferta, prefs: Preferences) -> str | None:
+def motivo_descarte(oferta: Oferta, prefs: PreferenciasGuardadas) -> str | None:
     """Comprueba los filtros que se pueden verificar sin la IA."""
     if oferta.tipo == "publicacion":
         if "publicaciones" not in prefs.tipos_busqueda:
@@ -663,7 +689,7 @@ class YaAplicadas:
 
 
 def validar_ofertas(
-    datos: Any, prefs: Preferences | None = None, aplicadas: YaAplicadas | None = None
+    datos: Any, prefs: PreferenciasGuardadas | None = None, aplicadas: YaAplicadas | None = None
 ) -> tuple[list[Oferta], list[str]]:
     """Devuelve las ofertas válidas, ordenadas, y el motivo de cada descarte.
 

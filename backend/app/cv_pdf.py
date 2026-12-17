@@ -4,6 +4,7 @@ Por defecto, en una columna. Con una plantilla, sigue el `Diseno` deducido de el
 """
 
 from html import escape
+from pathlib import Path
 
 from weasyprint import HTML
 
@@ -31,6 +32,18 @@ TITULOS = {
         "idiomas": "Languages",
     },
 }
+
+# Se incluyen las letras: así un CV sale igual en cualquier sistema.
+LETRAS = "".join(
+    f"@font-face {{ font-family: '{familia}'; font-weight: {peso};"
+    f" src: url('{(Path(__file__).parent / 'fuentes' / archivo).as_uri()}'); }}\n"
+    for familia, peso, archivo in (
+        ("Lato", "normal", "Lato-Regular.ttf"),
+        ("Lato", "bold", "Lato-Bold.ttf"),
+        ("Liberation Serif", "normal", "LiberationSerif-Regular.ttf"),
+        ("Liberation Serif", "bold", "LiberationSerif-Bold.ttf"),
+    )
+)
 
 CSS = """
 @page { size: A4; margin: 17mm 18mm; }
@@ -182,7 +195,7 @@ def crear_html(cv: CvGenerado) -> str:
     return (
         f'<!DOCTYPE html><html lang="{cv.idioma}"><head><meta charset="utf-8">'
         f"<title>CV {escape(cv.nombre)}</title>"
-        f"<style>{CSS}{_css_diseno(d, bool(lateral))}</style></head><body>{cuerpo}</body></html>"
+        f"<style>{LETRAS}{CSS}{_css_diseno(d, bool(lateral))}</style></head><body>{cuerpo}</body></html>"
     )
 
 

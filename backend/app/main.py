@@ -17,6 +17,7 @@ from .models import (
     Empresas,
     EstadoManual,
     Portales,
+    PreferenciasGuardadas,
     Preferences,
     Respuesta,
     TipoTarea,
@@ -25,7 +26,6 @@ from .models import (
 from .store import Store
 
 MAX_CV_BYTES = 10 * 1024 * 1024
-ORIGENES = {"http://localhost:3000", "http://127.0.0.1:3000"}
 
 Linea = Annotated[str, StringConstraints(max_length=4000)]
 
@@ -108,9 +108,11 @@ async def leer_pdf(request: Request, x_nombre: str) -> tuple[bytes, str]:
     return bytes(contenido), Path(unquote(x_nombre)).stem.strip()[:120] or "CV"
 
 
-def create_app(data_dir: Path, token: str) -> FastAPI:
+def create_app(data_dir: Path, token: str, puerto: int = 3000) -> FastAPI:
     if len(token) < 32:
-        raise RuntimeError("Falta el token del ejecutor; arranca la aplicación con ./start.sh")
+        raise RuntimeError("Falta el token del ejecutor; arranca la aplicación con su orden de inicio")
+
+    origenes = {f"http://localhost:{puerto}", f"http://127.0.0.1:{puerto}"}
 
     app = FastAPI(title="Job Hunter", docs_url=None, redoc_url=None, openapi_url=None)
     store = Store(data_dir)
@@ -119,7 +121,7 @@ def create_app(data_dir: Path, token: str) -> FastAPI:
     async def solo_origen_local(request: Request, call_next):
         # Impide que otra web abierta en el navegador lance acciones.
         origen = request.headers.get("origin")
-        if origen and origen not in ORIGENES:
+        if origen and origen not in origenes:
             return JSONResponse({"detail": "Origen no permitido"}, status_code=403)
         return await call_next(request)
 
@@ -139,7 +141,7 @@ def create_app(data_dir: Path, token: str) -> FastAPI:
         return {"status": "ok"}
 
     @app.get("/api/preferences")
-    def leer_preferencias() -> Preferences:
+    def leer_preferencias() -> PreferenciasGuardadas:
         try:
             return store.preferencias()
         except (OSError, ValueError) as exc:
@@ -151,11 +153,11 @@ def create_app(data_dir: Path, token: str) -> FastAPI:
         return prefs
 
     @app.put("/api/preferences/portales")
-    def guardar_portales(datos: SeleccionPortales) -> Preferences:
+    def guardar_portales(datos: SeleccionPortales) -> PreferenciasGuardadas:
         return store.guardar_portales(datos.portales)
 
     @app.put("/api/preferences/empresas")
-    def guardar_empresas(datos: SeleccionEmpresas) -> Preferences:
+    def guardar_empresas(datos: SeleccionEmpresas) -> PreferenciasGuardadas:
         return store.guardar_empresas(datos.empresas)
 
     @app.get("/api/cvs")

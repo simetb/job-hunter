@@ -117,8 +117,8 @@ export function Ajustes({ prefs, escaneo, onPortales, onRecomendar }: Props) {
           Portales recomendados
         </h2>
         <p className="text-tenue max-w-prose text-sm leading-relaxed">
-          La IA busca en internet qué portales, generales y especializados, se usan para {puestos.join(', ')} en{' '}
-          {ubicaciones.join(', ')}, y comprueba si puede leer sus ofertas.
+          La IA busca en internet qué portales, generales y especializados, se usan para {puestos.join(', ') || 'tus puestos'} en{' '}
+          {ubicaciones.join(', ') || 'tus ubicaciones'}, y comprueba si puede leer sus ofertas.
         </p>
         <button
           disabled={tareaActiva(escaneo)}

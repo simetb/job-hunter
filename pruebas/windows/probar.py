@@ -1,17 +1,21 @@
 """Pruebas en Windows de lo que no se puede comprobar desde Linux. Solo usa datos ficticios.
 
-    python probar.py <carpeta de resultados> [--chrome]
+    python probar.py <carpeta de resultados> [--agentes] [--chrome]
+
+Sin opciones prueba el programa completo. `--agentes` añade las pruebas de cada CLI por separado.
 """
 
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import traceback
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -81,42 +85,73 @@ def _():
     }  # fmt: skip
 
 
+def pango() -> dict[str, str]:
+    """Las bibliotecas de WeasyPrint, que el instalador incluirá con el programa."""
+    biblioteca = next((ROOT.parent / "weasyprint").rglob("libgobject-2.0-0.dll"), None)
+    return {"WEASYPRINT_DLL_DIRECTORIES": str(biblioteca.parent)} if biblioteca else {}
+
+
 @prueba("tests")
 def _():
     entorno = os.environ | {"PYTHONUTF8": "1"}
     entorno = {k: v for k, v in entorno.items() if not k.startswith("JOB_HUNTER_")}
+    entorno |= pango() | {"PYTHONPATH": str(ROOT / "backend")}
     registro = RESULTADOS / "tests.txt"  # en un archivo: se ve el avance y un hijo colgado no bloquea la lectura
-    orden = [sys.executable, "-u", "-m", "pytest", "-v", "--tb=short", "-o", "faulthandler_timeout=90", str(RUNNER / "tests")]
+    orden = [sys.executable, "-u", "-m", "pytest", "-v", "--tb=short", "-o", "faulthandler_timeout=90", str(RUNNER / "tests"), str(ROOT / "backend" / "tests")]
     with registro.open("wb") as salida:
         proceso = subprocess.Popen(
             orden, stdout=salida, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=entorno, **grupo_propio()
         )
         try:
-            codigo = proceso.wait(timeout=300)
+            codigo = proceso.wait(timeout=600)
         except subprocess.TimeoutExpired:
             matar_arbol(proceso)
             codigo = "agotado el tiempo"
     return {"codigo": codigo, "salida": registro.read_text("utf-8", "replace")[-3000:]}
 
 
-@prueba("pdf_weasyprint")
+@prueba("programa completo")
 def _():
-    programa = next((ROOT.parent / "weasyprint").rglob("weasyprint.exe"))
-    destino = RESULTADOS / "cv-weasyprint.pdf"
-    r = correr(str(programa), str(Path(__file__).with_name("cv.html")), str(destino))
-    return r | {"texto": pdf.texto(destino)[:400]}
+    """Lo abre, crea un CV con la IA desde su API y lo cierra."""
+    puerto, casa = "3997", TRABAJO / "Íñigo Peña"
+    entorno = {k: v for k, v in os.environ.items() if not k.startswith("JOB_HUNTER_")} | pango()
+    entorno |= {"JOB_HUNTER_HOME": str(casa), "JOB_HUNTER_PUERTO": puerto}
 
+    def orden(*argumentos: str) -> dict:
+        with open(TRABAJO / "salida.txt", "w+b") as salida:
+            codigo = subprocess.run(
+                [sys.executable, str(ROOT / "programa.py"), *argumentos], env=entorno, stdout=salida, stderr=salida, timeout=120
+            ).returncode
+            salida.seek(0)
+            return {"codigo": codigo, "salida": salida.read().decode("utf-8", "replace")}
 
-@prueba("pdf_edge")
-def _():
-    carpetas = [os.environ.get("PROGRAMFILES(X86)", ""), os.environ.get("PROGRAMFILES", "")]
-    edge = next(p for c in carpetas if (p := Path(c) / "Microsoft/Edge/Application/msedge.exe").exists())
-    destino = RESULTADOS / "cv-edge.pdf"
-    r = correr(
-        str(edge), "--headless", "--disable-gpu", "--no-pdf-header-footer", f"--user-data-dir={TRABAJO / 'edge'}",
-        f"--print-to-pdf={destino}", Path(__file__).with_name("cv.html").as_uri(),
-    )  # fmt: skip
-    return r | {"texto": pdf.texto(destino)[:400]}
+    def api(ruta: str, metodo: str = "GET", datos: dict | None = None):
+        peticion = urllib.request.Request(
+            f"http://localhost:{puerto}/{ruta}", method=metodo, data=json.dumps(datos).encode() if datos else None,
+            headers={"Content-Type": "application/json"},
+        )  # fmt: skip
+        return urllib.request.urlopen(peticion, timeout=15)
+
+    inicio = time.monotonic()
+    r: dict = {"abrir": orden("abrir", "--sin-navegador"), "segundos_en_abrir": round(time.monotonic() - inicio, 1)}
+    try:
+        html = api("").read().decode()
+        r["tipos"] = {f: api(f).headers["Content-Type"] for f in re.findall(r'"/(assets/[^"]+)"', html)}
+        api("api/profile", "PUT", {"contenido": (data / "profile.md").read_text("utf-8")})
+        api("api/tasks", "POST", {"tipo": "cv"})
+        limite = time.monotonic() + 180
+        while (tarea := json.load(api("api/tasks"))[0])["estado"] in ("pendiente", "en_curso") and time.monotonic() < limite:
+            time.sleep(2)
+        r["cv"] = {"estado": tarea["estado"], "error": tarea["error"]}
+        if cvs := json.load(api("api/cvs")):
+            destino = RESULTADOS / "cv-programa.pdf"
+            destino.write_bytes(api(f"api/cvs/{cvs[0]['id']}/pdf").read())
+            r["cv"]["texto"] = pdf.texto(destino)[:300]
+    finally:
+        r["cerrar"] = orden("cerrar")
+        registro = casa / "runtime/programa.log"
+        r["registro"] = registro.read_text("utf-8", "replace")[-2500:] if registro.exists() else ""
+    return r
 
 
 def procesos(nombre: str) -> set[str]:
@@ -124,7 +159,7 @@ def procesos(nombre: str) -> set[str]:
     return {x.split('","')[1] for x in salida.splitlines() if x.lower().startswith(f'"{nombre}')}
 
 
-for proveedor in ("claude", "codex"):
+for proveedor in ("claude", "codex") if "--agentes" in sys.argv else ():
 
     @prueba(f"{proveedor}: instalación")
     def _():

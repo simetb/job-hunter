@@ -13,6 +13,7 @@ from .archivos import Conflicto, ahora, escribir_json
 from .cv_pdf import crear_pdf
 from .documentos import Documentos
 from .models import (
+    PREFERENCIAS_INICIALES,
     Analisis,
     CvGenerado,
     Entrevista,
@@ -25,7 +26,7 @@ from .models import (
     Oferta,
     PerfilDeCv,
     Portal,
-    Preferences,
+    PreferenciasGuardadas,
     Preparacion,
     Respuesta,
     Revision,
@@ -57,23 +58,31 @@ class Store:
         self._lock = threading.RLock()
         self._runner_visto: float | None = None
         self._inicio = time.monotonic()
+        if not self.preferences_path.exists():  # primera vez
+            self.guardar_preferencias(PREFERENCIAS_INICIALES)
 
     # --- Preferencias y resultados -------------------------------------
 
-    def preferencias(self) -> Preferences:
-        return Preferences.model_validate_json(self.preferences_path.read_bytes())
+    def preferencias(self) -> PreferenciasGuardadas:
+        return PreferenciasGuardadas.model_validate_json(self.preferences_path.read_bytes())
 
-    def guardar_preferencias(self, prefs: Preferences) -> None:
+    def _preferencias_completas(self) -> PreferenciasGuardadas:
+        prefs = self.preferencias()
+        if not prefs.puestos or not prefs.ubicaciones:
+            raise Conflicto("Indica al menos un puesto y una ubicación en la configuración de la búsqueda.")
+        return prefs
+
+    def guardar_preferencias(self, prefs: PreferenciasGuardadas) -> None:
         with self._lock:
             escribir_json(self.preferences_path, prefs.model_dump())
 
-    def guardar_portales(self, portales: list[Portal]) -> Preferences:
+    def guardar_portales(self, portales: list[Portal]) -> PreferenciasGuardadas:
         with self._lock:
             prefs = self.preferencias().model_copy(update={"portales": portales})
             self.guardar_preferencias(prefs)
             return prefs
 
-    def guardar_empresas(self, empresas: list[Empresa]) -> Preferences:
+    def guardar_empresas(self, empresas: list[Empresa]) -> PreferenciasGuardadas:
         with self._lock:
             prefs = self.preferencias().model_copy(update={"empresas": empresas})
             self.guardar_preferencias(prefs)
@@ -146,7 +155,7 @@ class Store:
             run = self._leer_run()
             if run and run["estado"] in ACTIVOS:
                 raise Conflicto("Ya hay una búsqueda en curso.")
-            prefs = self.preferencias()
+            prefs = self._preferencias_completas()
             escribir_json(
                 self.run_path,
                 {
@@ -265,7 +274,7 @@ class Store:
         try:
             datos = json.loads(self.results_path.read_bytes())
             ofertas, descartes = validar_ofertas(
-                datos, Preferences.model_validate(run["preferencias"]), self._ya_aplicadas()
+                datos, PreferenciasGuardadas.model_validate(run["preferencias"]), self._ya_aplicadas()
             )
         except (OSError, ValueError) as exc:
             return f"La IA no generó un results.json válido: {exc}"
@@ -553,8 +562,9 @@ class Store:
                 tarea["respuestas"] = tarea.get("respuestas", []) + nuevas
             if tipo == "evaluacion":
                 tarea.update(oferta={"url": url}, texto=texto)
-            prefs = self.preferencias()
-            if tipo in ("portales", "empresas"):  # para saber si la búsqueda ha cambiado desde el escaneo
+            recomendar = tipo in ("portales", "empresas")
+            prefs = self._preferencias_completas() if recomendar else self.preferencias()
+            if recomendar:  # para saber si la búsqueda ha cambiado desde el escaneo
                 tarea["busca"] = {"puestos": prefs.puestos, "ubicaciones": prefs.ubicaciones}
             usos = {
                 "analisis": "analisis",

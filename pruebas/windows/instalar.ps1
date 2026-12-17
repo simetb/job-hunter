@@ -30,7 +30,7 @@ if (-not (Test-Path "$destino\weasyprint")) {
 Write-Host "== Entorno de Python"
 $python = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
 if (-not (Test-Path $python)) { $python = (Get-Command py).Source; & $python -3.13 -m venv "$destino\venv" } else { & $python -m venv "$destino\venv" }
-& "$destino\venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check pytest -r "$destino\app\runner\requirements.txt"
+& "$destino\venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -r "$destino\app\backend\requirements-dev.txt" -r "$destino\app\runner\requirements.txt"
 if ($LASTEXITCODE) { throw 'No se pudieron instalar las dependencias de Python.' }
 
 Write-Host "`nListo. Abre una ventana nueva de PowerShell e inicia sesión con: claude auth login  y  codex login"

@@ -123,7 +123,7 @@ export function Entrevista({ tarea, hayPerfil, onResponder, onGuardar, onDescart
           <p className="text-tenue max-w-prose leading-relaxed">
             Puedes guardarlo ya o seguir respondiendo para completarlo. Al guardar termina la entrevista y podrás
             corregirlo a mano.
-            {hayPerfil && ' Sustituye a tu perfil actual, del que se conserva una copia en data/profile.anterior.md.'}
+            {hayPerfil && ' Sustituye a tu perfil actual, del que se conserva una copia en la carpeta de datos (profile.anterior.md).'}
           </p>
           <button onClick={onGuardar} className="boton boton-acento">
             Guardar como mi perfil

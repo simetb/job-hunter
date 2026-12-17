@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+"""Job Hunter sin Docker: un solo programa que sirve la web y ejecuta los trabajos.
+
+    python3 programa.py abrir [--sin-navegador]
+    python3 programa.py cerrar
+    python3 programa.py importar CARPETA [--sustituir]   copia los datos de otra instalación
+
+Los datos se guardan en la carpeta de datos de tu usuario, no junto al programa.
+"""
+
+import importlib.util
+import os
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "runner"))
+
+
+def carpeta_del_usuario() -> Path:
+    if indicada := os.environ.get("JOB_HUNTER_HOME"):
+        return Path(indicada)
+    if sys.platform == "win32":
+        return Path(os.environ["LOCALAPPDATA"]) / "JobHunter"
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Application Support/JobHunter"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "job-hunter"
+
+
+CASA = carpeta_del_usuario()
+PUERTO = int(os.environ.get("JOB_HUNTER_PUERTO") or 3000)
+URL = f"http://localhost:{PUERTO}"
+# `sistema` lee estas rutas al importarse, aquí y en los procesos hijos.
+os.environ["JOB_HUNTER_DATA_DIR"] = str(CASA / "data")
+os.environ["JOB_HUNTER_RUNTIME_DIR"] = str(CASA / "runtime")
+os.environ["JOB_HUNTER_API"] = f"http://127.0.0.1:{PUERTO}/api/runner"
+
+from arranque import ErrorDeArranque, esperar, lanzar_aparte, preparar_token, python_con, responde  # noqa: E402
+from importar import importar  # noqa: E402
+from sistema import DATA, PARADA, RUNTIME, WINDOWS, bloquear, es_root, grupo_propio, matar_arbol, salida_utf8  # noqa: E402
+
+CANDADO = RUNTIME / "programa.lock"
+CIERRE = RUNTIME / "cerrar"  # su existencia pide al programa que termine
+REGISTRO = RUNTIME / "programa.log"
+MAX_REGISTRO = 2 * 1024 * 1024
+DEPENDENCIAS = ("fastapi", "uvicorn", "weasyprint", "pypdfium2", "PIL")
+
+
+# --- Órdenes -----------------------------------------------------------------
+
+
+def en_marcha() -> bool:
+    if not CANDADO.exists():
+        return False
+    with open(CANDADO, "a") as archivo:
+        return not bloquear(archivo)
+
+
+def puerto_ocupado() -> bool:
+    for familia, direccion in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            with socket.socket(familia, socket.SOCK_STREAM) as s:
+                s.settimeout(1)
+                if s.connect_ex((direccion, PUERTO)) == 0:
+                    return True
+        except OSError:  # sin IPv6
+            pass
+    return False
+
+
+def carpeta_web() -> Path:
+    """La web compilada: junto al programa instalado o, en una copia del código, la de `frontend`."""
+    indicada = os.environ.get("JOB_HUNTER_WEB")
+    for carpeta in (Path(indicada),) if indicada else (ROOT / "web", ROOT / "frontend" / "dist"):
+        if (carpeta / "index.html").is_file():
+            return carpeta
+    raise ErrorDeArranque("Falta la web compilada. En la carpeta frontend, ejecuta: npm ci && npm run build")
+
+
+def abrir(navegador: bool = True) -> None:
+    if es_root():
+        raise ErrorDeArranque("Utiliza tu usuario normal, sin sudo.")
+    if not en_marcha():
+        if puerto_ocupado():
+            raise ErrorDeArranque(
+                f"Otro programa utiliza el puerto {PUERTO}. Si es la versión con Docker de Job Hunter, detenla primero."
+            )
+        carpeta_web()
+        preparar_token()
+        python = Path(sys.executable)
+        if not all(importlib.util.find_spec(d) for d in DEPENDENCIAS):
+            python = python_con(ROOT / "backend/requirements.txt", ROOT / "runner/requirements.txt")
+        CIERRE.unlink(missing_ok=True)
+        if REGISTRO.exists() and REGISTRO.stat().st_size > MAX_REGISTRO:
+            REGISTRO.replace(REGISTRO.with_suffix(".anterior.log"))
+        proceso = lanzar_aparte([str(python), str(ROOT / "programa.py"), "servir"], REGISTRO)
+        if not esperar(lambda: proceso.poll() is not None or responde(URL), 60) or proceso.poll() is not None:
+            raise ErrorDeArranque(f"Job Hunter no ha podido arrancar. El motivo está en {REGISTRO}")
+    elif not esperar(lambda: responde(URL), 30):
+        raise ErrorDeArranque(f"Job Hunter está en marcha, pero no responde en {URL}. Revisa {REGISTRO}")
+    print(f"Job Hunter disponible en {URL}")
+    if navegador:
+        webbrowser.open(URL)
+
+
+def cerrar() -> None:
+    if en_marcha():
+        CIERRE.touch()
+        if not esperar(lambda: not en_marcha(), 60):
+            raise ErrorDeArranque(f"Job Hunter no se cierra. Revisa {REGISTRO}")
+    print("Job Hunter cerrado.")
+
+
+def importar_datos(carpeta: str, sustituir: bool) -> None:
+    if en_marcha():
+        raise ErrorDeArranque("Cierra Job Hunter antes de importar datos.")
+    total, anterior = importar(Path(carpeta), DATA, sustituir)
+    print(f"Datos importados: {total} archivos en {DATA}")
+    if anterior:
+        print(f"Los datos que había están en {anterior}")
+
+
+# --- El programa -------------------------------------------------------------
+
+
+def preparar_entorno() -> None:
+    """Rutas que faltan según cómo se abra el programa y dónde se instale."""
+    # Desde el menú del escritorio no siempre se lee la configuración del terminal, que es
+    # donde suelen añadirse las carpetas en las que se instalan Claude Code y Codex.
+    casa = Path.home()
+    habituales = [casa / ".local/bin", casa / ".npm-global/bin", casa / ".bun/bin", casa / ".local/share/mise/shims"]
+    if WINDOWS:
+        habituales = [
+            casa / ".local/bin",
+            Path(os.environ["LOCALAPPDATA"]) / "Microsoft/WinGet/Links",
+            Path(os.environ["APPDATA"]) / "npm",
+        ]
+    elif sys.platform == "darwin":
+        habituales += [Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
+    actuales = os.environ.get("PATH", "").split(os.pathsep)
+    os.environ["PATH"] = os.pathsep.join(actuales + [str(c) for c in habituales if str(c) not in actuales])
+
+    if WINDOWS and "WEASYPRINT_DLL_DIRECTORIES" not in os.environ:  # Pango, incluido con el programa
+        if biblioteca := next((ROOT / "pango").rglob("libgobject-2.0-0.dll"), None):
+            os.environ["WEASYPRINT_DLL_DIRECTORIES"] = str(biblioteca.parent)
+
+
+def lanzar_ejecutor() -> subprocess.Popen:
+    # La entrada queda abierta mientras viva este proceso: si desaparece, el ejecutor termina.
+    orden = [sys.executable, str(ROOT / "runner" / "worker.py"), "--con-padre"]
+    return subprocess.Popen(orden, stdin=subprocess.PIPE, **grupo_propio())
+
+
+def servir() -> int:
+    """Web y ejecutor hasta que se pida el cierre. Lo lanza `abrir`, con la salida en el registro."""
+    with open(CANDADO, "a") as candado:
+        if not esperar(lambda: bloquear(candado), 3):
+            print("Job Hunter ya está en marcha.", file=sys.stderr)
+            return 1
+        preparar_entorno()
+        sys.path.insert(0, str(ROOT / "backend"))
+        import uvicorn
+        from app.main import create_app
+        from app.web import servir_web
+
+        DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+        app = create_app(DATA, preparar_token(), PUERTO)
+        servir_web(app, carpeta_web())
+        servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PUERTO, access_log=False))
+        # Fuera del hilo principal, uvicorn no captura las señales: el orden del cierre se decide aquí.
+        hilo = threading.Thread(target=servidor.run, daemon=True)
+        hilo.start()
+        if not esperar(lambda: servidor.started or not hilo.is_alive(), 30) or not servidor.started:
+            return 1
+
+        cierre = threading.Event()
+        for senal in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(senal, lambda *_: cierre.set())
+        ejecutor = lanzar_ejecutor()
+        try:
+            while hilo.is_alive() and not cierre.wait(0.5) and not CIERRE.exists():
+                if ejecutor.poll() is not None:
+                    print(f"El ejecutor terminó con código {ejecutor.returncode}. Se inicia otra vez.", flush=True)
+                    cierre.wait(5)
+                    ejecutor = lanzar_ejecutor()
+        finally:
+            # Primero el ejecutor: aún necesita la web para comunicar que el trabajo se interrumpe.
+            PARADA.touch()
+            try:
+                ejecutor.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                matar_arbol(ejecutor)
+            servidor.should_exit = True
+            hilo.join(timeout=10)
+            CIERRE.unlink(missing_ok=True)
+            PARADA.unlink(missing_ok=True)
+    return 0
+
+
+def avisar(mensaje: str) -> None:
+    """Muestra el error también cuando se abre desde un acceso directo, sin terminal."""
+    if sys.stderr:
+        print(f"ERROR: {mensaje}", file=sys.stderr)
+    elif WINDOWS:
+        import ctypes
+
+        ctypes.windll.user32.MessageBoxW(None, mensaje, "Job Hunter", 0x10)
+
+
+def main() -> int:
+    if sys.stdout and sys.stderr:
+        salida_utf8()
+    else:  # pythonw.exe, sin terminal
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    orden, *opciones = sys.argv[1:] or ["abrir"]
+    try:
+        if orden == "abrir" and set(opciones) <= {"--sin-navegador"}:
+            abrir(navegador=not opciones)
+        elif orden == "cerrar" and not opciones:
+            cerrar()
+        elif orden == "importar" and opciones and set(opciones[1:]) <= {"--sustituir"}:
+            importar_datos(opciones[0], sustituir=len(opciones) > 1)
+        elif orden == "servir" and not opciones:
+            return servir()
+        else:
+            print(__doc__)
+            return 2
+    except ErrorDeArranque as exc:
+        avisar(str(exc))
+        return 1
+    except OSError as exc:
+        avisar(f"No se pudo completar la operación: {exc}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
