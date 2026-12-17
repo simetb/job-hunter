@@ -42,6 +42,7 @@ from .models import (
     job_key,
     validate_jobs,
 )
+from .alerts import Alerts
 from .persistence import Conflict, now, write_json
 
 SEARCH_ACTIVE = ("pending", "searching", "filtering")
@@ -66,6 +67,7 @@ class Store:
         self.tasks_path = data_dir / "tasks.json"
         self.external_ai_path = data_dir / "external-ai.json"
         self.docs = Documents(data_dir)
+        self.alerts = Alerts()
         self._lock = threading.RLock()
         self._runner_seen: float | None = None
         self._started = time.monotonic()
