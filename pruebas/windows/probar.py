@@ -5,6 +5,7 @@
 Sin opciones prueba el programa completo. `--agentes` añade las de cada CLI por separado. `--chrome` prueba solo Chrome.
 """
 
+import hashlib
 import json
 import os
 import platform
@@ -52,7 +53,7 @@ def prueba(nombre: str):
             resultado = funcion()
         except Exception as exc:
             traceback.print_exc()
-            resultado = {"EXCEPCION": f"{type(exc).__name__}: {exc}"}
+            resultado = {"EXCEPCION": f"{type(exc).__name__}: {exc}", "traza": traceback.format_exc()[-1500:]}
         informe[nombre] = {"segundos": round(time.monotonic() - inicio, 1), "resultado": resultado}
         print(json.dumps(resultado, ensure_ascii=False, indent=1)[:1500], flush=True)
         (RESULTADOS / "informe.json").write_text(json.dumps(informe, ensure_ascii=False, indent=1), "utf-8")
@@ -89,6 +90,7 @@ def _():
     return {
         "windows": platform.platform(), "python": sys.version, "codificacion": sys.getfilesystemencoding(),
         "usuario_con_acentos": not str(Path.home()).isascii(),
+        "codigo": hashlib.sha256((RUNNER / "cli.py").read_bytes()).hexdigest()[:8],
     }  # fmt: skip
 
 
