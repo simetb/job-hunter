@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Ejecutor local: consulta al backend y lanza el script que corresponde a cada trabajo.
+"""Ejecutor local: consulta al backend y lanza `agente.py` para cada trabajo.
 
-Solo usa la biblioteca estándar y se ejecuta con el usuario normal del anfitrión.
+Se ejecuta con el usuario normal del anfitrión.
 """
 
-import fcntl
 import json
 import os
 import queue
@@ -16,13 +15,10 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-BUSCAR = ROOT / "runner" / "run-agent.sh"
-CANDIDATURA = ROOT / "runner" / "apply-agent.sh"
-TAREA = ROOT / "runner" / "task-agent.sh"
-RUNTIME = ROOT / ".runtime"
+from sistema import CANDADO, PARADA, ROOT, RUNTIME, bloquear, es_root, grupo_propio, matar_arbol, salida_utf8
+
+AGENTE = [sys.executable, str(ROOT / "runner" / "agente.py")]
 API = os.environ.get("JOB_HUNTER_API", "http://127.0.0.1:3000/api/runner")
 TIMEOUT_S = int(os.environ.get("JOB_HUNTER_TIMEOUT", "1800"))
 PROVEEDORES = ("claude", "codex")
@@ -45,7 +41,7 @@ def detener(*_: object) -> None:
 
 
 def log(mensaje: str) -> None:
-    print(time.strftime("%F %T"), mensaje, flush=True)
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), mensaje, flush=True)
 
 
 class Backend:
@@ -97,17 +93,9 @@ def vaciar(lineas: queue.Queue, maximo: int = 200) -> list[str]:
     return lote
 
 
-def matar(proceso: subprocess.Popen) -> None:
-    """Termina el script y la CLI, que comparten grupo de procesos."""
-    for senal in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(proceso.pid, senal)
-        except ProcessLookupError:
-            return
-        try:
-            proceso.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            pass
+def comprobar_parada() -> None:
+    if PARADA.exists():
+        raise Detenido
 
 
 def orden(trabajo: dict) -> list[str]:
@@ -116,20 +104,20 @@ def orden(trabajo: dict) -> list[str]:
     if not re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9._\[\]-]{0,79})?", modelo):
         raise ValueError("Modelo no admitido")
     if trabajo["tipo"] == "busqueda" and trabajo["proveedor"] in PROVEEDORES:
-        return [str(BUSCAR), trabajo["proveedor"], modelo]
+        return [*AGENTE, "buscar", trabajo["proveedor"], modelo]
     if trabajo["tipo"] == "candidatura" and re.fullmatch(r"[0-9]{6,20}|[0-9a-f]{16}", trabajo["id"]):
-        return [str(CANDIDATURA), trabajo["id"], modelo]
+        return [*AGENTE, "candidatura", trabajo["id"], modelo]
     if (
         trabajo["tipo"] == "tarea"
         and trabajo["proveedor"] in PROVEEDORES
         and re.fullmatch(r"[0-9a-f]{32}", trabajo["id"])
     ):
-        return [str(TAREA), trabajo["proveedor"], trabajo["id"], modelo]
+        return [*AGENTE, "tarea", trabajo["proveedor"], trabajo["id"], modelo]
     raise ValueError("Trabajo no admitido")
 
 
 def ejecutar(backend: Backend, trabajo: dict) -> tuple[str | None, dict | None]:
-    """Ejecuta el trabajo. Devuelve el error, o None, y el resultado que informa el script."""
+    """Ejecuta el trabajo. Devuelve el error, o None, y el resultado que informa el agente."""
     run_id = trabajo["id"]
     proceso = subprocess.Popen(
         orden(trabajo),
@@ -137,8 +125,9 @@ def ejecutar(backend: Backend, trabajo: dict) -> tuple[str | None, dict | None]:
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        encoding="utf-8",
         errors="replace",
-        start_new_session=True,
+        **grupo_propio(),
     )
     lineas: queue.Queue = queue.Queue()
     lector = threading.Thread(target=leer_salida, args=(proceso, lineas), daemon=True)
@@ -172,28 +161,29 @@ def ejecutar(backend: Backend, trabajo: dict) -> tuple[str | None, dict | None]:
                 break
             if time.monotonic() > limite:
                 return f"Se superó el límite de {TIMEOUT_S // 60} minutos.", None
+            comprobar_parada()
             time.sleep(1)
         codigo = proceso.wait()
     finally:
-        matar(proceso)
+        matar_arbol(proceso)
 
     if codigo != 0:
-        return error or f"El script terminó con código {codigo}.", None
+        return error or f"El agente terminó con código {codigo}.", None
     return None, resultado
 
 
 def main() -> int:
-    if os.geteuid() == 0:
+    salida_utf8()
+    if es_root():
         print("El ejecutor no debe iniciarse como root.", file=sys.stderr)
         return 1
-    with open(RUNTIME / "worker.lock", "w") as candado:
-        try:
-            fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+    with open(CANDADO, "a") as candado:
+        if not bloquear(candado):
             print("Ya hay un ejecutor en marcha.", file=sys.stderr)
             return 1
+        PARADA.unlink(missing_ok=True)
 
-        backend = Backend((RUNTIME / "runner-token").read_text().strip())
+        backend = Backend((RUNTIME / "runner-token").read_text("utf-8").strip())
         signal.signal(signal.SIGTERM, detener)
         signal.signal(signal.SIGINT, detener)
         log("Ejecutor iniciado")
@@ -219,10 +209,12 @@ def main() -> int:
                         error = f"No se pudo ejecutar el trabajo: {exc}"
                     log(f"Trabajo terminado: {error or 'correcto'}")
                     backend.finalizar(run_id, error, resultado)
+                comprobar_parada()
                 time.sleep(INTERVALO_S)
         except Detenido:
             if run_id:
                 backend.finalizar(run_id, "El ejecutor local se detuvo.", intentos=1)
+            PARADA.unlink(missing_ok=True)
             log("Ejecutor detenido")
     return 0
 

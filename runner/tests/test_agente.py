@@ -1,28 +1,65 @@
-"""Comprueba los scripts de los agentes con CLI falsas. No usa la red ni cuentas reales."""
+"""Comprueba `agente.py` con CLI falsas. No usa la red ni cuentas reales."""
 
+import base64
 import json
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+AGENTE = ROOT / "runner" / "agente.py"
 CV_ID, TAREA_ID = "a" * 32, "b" * 32
 PREVIO = '["resultado anterior"]'
 
 
-def evento_final(provider: str, salida: dict) -> str:
-    """Código Bash que emite la respuesta final como lo hace cada CLI."""
+def pdf(texto: str = "") -> bytes:
+    """PDF de una página con ese texto, o vacía, como la de un documento escaneado."""
+    dibujo = f"BT /F1 12 Tf 20 100 Td ({texto}) Tj ET".encode()
+    objetos = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Length %d>>stream\n%s\nendstream" % (len(dibujo), dibujo),
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    ]
+    salida, posiciones = b"%PDF-1.7\n", []
+    for n, objeto in enumerate(objetos, 1):
+        posiciones.append(len(salida))
+        salida += b"%d 0 obj%s\nendobj\n" % (n, objeto)
+    tabla = b"".join(b"%010d 00000 n \n" % x for x in posiciones)
+    final = b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % len(salida)
+    return salida + b"xref\n0 6\n0000000000 65535 f \n" + tabla + final
+
+
+def evento_final(provider: str, salida: dict) -> dict:
+    """Lo que hace la CLI falsa para devolver la respuesta final como cada una de las reales."""
     if provider == "claude":
-        evento = {"type": "result", "subtype": "success", "is_error": False, "structured_output": salida}
-        return f"cat <<'X'\n{json.dumps(evento)}\nX"
-    # codex: la respuesta va al archivo de --output-last-message
-    return (
-        'while [[ $1 != --output-last-message ]]; do shift; done\n'
-        f"cat >\"$2\" <<'X'\n{json.dumps(salida)}\nX"
-    )
+        return {"eventos": [{"type": "result", "subtype": "success", "is_error": False, "structured_output": salida}]}
+    return {"ultimo_mensaje": salida}
+
+
+CLI_FALSA = """#!{python}
+import json, sys
+sesion, args, stdin, plan = {datos!r}
+if sys.argv[1] == "--version":
+    print("prueba")
+elif sys.argv[1] in ("auth", "login"):
+    sys.exit(sesion)
+else:
+    open(args, "w").write("\\n".join(sys.argv[1:]) + "\\n")
+    open(stdin, "wb").write(sys.stdin.buffer.read())
+    for evento in plan.get("eventos", []):
+        print(json.dumps(evento))
+    if "ultimo_mensaje" in plan:
+        destino = sys.argv[sys.argv.index("--output-last-message") + 1]
+        json.dump(plan["ultimo_mensaje"], open(destino, "w"))
+    print(plan.get("stderr", ""), file=sys.stderr)
+    sys.exit(plan.get("codigo", 0))
+"""
 
 
 @pytest.fixture
@@ -32,28 +69,18 @@ def ejecutar(tmp_path: Path):
     bin_dir.mkdir()
     (data / "preferences.json").write_text('{"puestos": ["PUESTO-DE-PRUEBA"]}')
     (data / "results.json").write_text(PREVIO)
-    for cmd in ("bash", "jq", "cat", "date", "dirname", "head", "tail", "tee", "sed", "rm", "mv", "mkdir", "mktemp", "cp", "base64"):
-        (bin_dir / cmd).symlink_to(f"/usr/bin/{cmd}")
 
-    def _ejecutar(provider: str, cuerpo: str | None = None, sesion: int = 0, orden=None):
-        if cuerpo is not None:
-            cli = bin_dir / provider
-            cli.write_text(
-                "#!/usr/bin/bash\n"
-                'case "$1" in\n'
-                "  --version) echo prueba; exit ;;\n"
-                f"  auth|login) exit {sesion} ;;\n"
-                "esac\n"
-                f'printf "%s\\n" "$@" >"{tmp_path}/args"\n'
-                f'cat >"{tmp_path}/stdin"\n{cuerpo}\n'
-            )
-            cli.chmod(0o755)
+    def _ejecutar(provider: str, plan: dict | None = None, sesion: int = 0, orden=None):
+        if plan is not None:
+            datos = (sesion, str(tmp_path / "args"), str(tmp_path / "stdin"), plan)
+            (bin_dir / provider).write_text(CLI_FALSA.format(python=sys.executable, datos=datos))
+            (bin_dir / provider).chmod(0o755)
         r = subprocess.run(
-            orden or [ROOT / "runner/run-agent.sh", provider],
+            [sys.executable, AGENTE, *(orden or ["buscar", provider])],
             capture_output=True,
             text=True,
             timeout=30,
-            env={
+            env={  # sin jq, pdftotext ni ninguna otra herramienta del sistema
                 "PATH": str(bin_dir),
                 "HOME": os.environ["HOME"],
                 "JOB_HUNTER_DATA_DIR": str(data),
@@ -93,7 +120,7 @@ def test_respuesta_con_error(ejecutar, provider, salida, mensaje):
 
 @pytest.mark.parametrize("provider", ["claude", "codex"])
 def test_fallo_de_la_cli(ejecutar, provider):
-    r, resultados = ejecutar(provider, "echo 'cuota agotada' >&2; exit 7")
+    r, resultados = ejecutar(provider, {"stderr": "cuota agotada", "codigo": 7})
     assert r.returncode != 0
     assert "código 7: cuota agotada" in r.stdout.splitlines()[-1]
     assert resultados == PREVIO
@@ -102,26 +129,23 @@ def test_fallo_de_la_cli(ejecutar, provider):
 def test_cli_ausente_sin_sesion_o_no_admitida(ejecutar):
     r, _ = ejecutar("codex")
     assert r.returncode != 0 and "no está instalada" in r.stdout
-    r, _ = ejecutar("codex", "", sesion=1)
+    r, _ = ejecutar("codex", {}, sesion=1)
     assert r.returncode != 0 and "codex login" in r.stdout
     r, _ = ejecutar("bash")
     assert r.returncode != 0 and "no admitido" in r.stdout
 
 
-# --- apply-agent.sh ------------------------------------------------------------
+# --- Candidaturas ------------------------------------------------------------
 
 
 @pytest.fixture
 def con_documentos(tmp_path) -> Path:
     data = tmp_path / "data"
     (data / "cvs").mkdir()
-    (data / "cvs" / f"{CV_ID}.pdf").write_bytes(b"%PDF-1.7")
+    (data / "cvs" / f"{CV_ID}.pdf").write_bytes(pdf("TEXTO-DEL-CV"))
     cv = {"id": CV_ID, "archivo": "CV Íñigo / Peña.pdf", "principal": True, "generado": False, "oferta": None}
     (data / "cvs.json").write_text(json.dumps([cv]))
     (data / "profile.md").write_text("# TEXTO-DEL-PERFIL")
-    pdftotext = tmp_path / "bin" / "pdftotext"
-    pdftotext.write_text("#!/usr/bin/bash\necho TEXTO-DEL-CV\n")
-    pdftotext.chmod(0o755)
     return data
 
 
@@ -139,7 +163,7 @@ def aplicar(ejecutar, con_documentos, tmp_path):
     (data / "applications.json").write_text(json.dumps([{"id": "1234567", "oferta": datos, "cv": {"id": CV_ID}}]))
 
     def _aplicar(salida: dict, numero: str = "1234567"):
-        orden = [ROOT / "runner/apply-agent.sh", numero]
+        orden = ["candidatura", numero]
         return ejecutar("claude", evento_final("claude", salida), orden=orden)[0]
 
     return _aplicar
@@ -167,7 +191,7 @@ def test_candidatura_con_error(aplicar):
         assert aplicar(salida, numero).returncode != 0
 
 
-# --- task-agent.sh ---------------------------------------------------------------
+# --- Tareas ---------------------------------------------------------------
 
 
 @pytest.mark.parametrize("provider", ["claude", "codex"])
@@ -186,7 +210,7 @@ def test_tareas(ejecutar, con_documentos, tmp_path, provider, tipo, web):
     }
     (con_documentos / "tasks.json").write_text(json.dumps([analisis, tarea]))
     largo = {"texto": "x" * 10_000}
-    orden = [ROOT / "runner/task-agent.sh", provider, TAREA_ID]
+    orden = ["tarea", provider, TAREA_ID]
     r, _ = ejecutar(provider, evento_final(provider, largo), orden=orden)
     assert r.returncode == 0, r.stdout + r.stderr
     assert json.loads(r.stdout.splitlines()[-1].removeprefix("RESULTADO: ")) == largo
@@ -206,7 +230,7 @@ def test_entrevista(ejecutar, con_documentos, tmp_path, borrador):
     }
     (con_documentos / "tasks.json").write_text(json.dumps([tarea]))
     salida = {"perfil": "# X", "preguntas": []}
-    r, _ = ejecutar("claude", evento_final("claude", salida), orden=[ROOT / "runner/task-agent.sh", "claude", TAREA_ID])
+    r, _ = ejecutar("claude", evento_final("claude", salida), orden=["tarea", "claude", TAREA_ID])
     assert r.returncode == 0, r.stdout + r.stderr
     prompt = (tmp_path / "stdin").read_text()
     for texto in ("TEXTO-DEL-PERFIL", "TEXTO-DEL-CV", "PUESTO-DE-PRUEBA", "R-UNO", "(sin responder)"):
@@ -217,8 +241,8 @@ def test_entrevista(ejecutar, con_documentos, tmp_path, borrador):
 def test_tarea_no_admitida(ejecutar, con_documentos):
     (con_documentos / "tasks.json").write_text("[]")
     for id_ in (TAREA_ID, "../x", ""):
-        orden = [ROOT / "runner/task-agent.sh", "claude", id_]
-        r, _ = ejecutar("claude", "", orden=orden)
+        orden = ["tarea", "claude", id_]
+        r, _ = ejecutar("claude", {}, orden=orden)
         assert r.returncode != 0 and r.stdout.splitlines()[-1].startswith("ERROR: ")
 
 
@@ -230,7 +254,7 @@ def test_tarea_no_admitida(ejecutar, con_documentos):
 def test_modelo(ejecutar, tmp_path, provider, modelo):
     (tmp_path / "data/preferences.json").write_text('{"puestos": [], "modelos": {"claude": {}}}')
     cuerpo = evento_final(provider, {"error": None, "resumen": "", "ofertas": []})
-    r, _ = ejecutar(provider, cuerpo, orden=[ROOT / "runner/run-agent.sh", provider, modelo])
+    r, _ = ejecutar(provider, cuerpo, orden=["buscar", provider, modelo])
     assert r.returncode == 0, r.stdout + r.stderr
     argumentos = (tmp_path / "args").read_text().splitlines()
     if modelo:
@@ -242,7 +266,7 @@ def test_modelo(ejecutar, tmp_path, provider, modelo):
 
 @pytest.mark.parametrize("modelo", ["--add-dir=/", "a b", "x;ls"])
 def test_modelo_no_valido(ejecutar, modelo):
-    r, resultados = ejecutar("claude", "", orden=[ROOT / "runner/run-agent.sh", "claude", modelo])
+    r, resultados = ejecutar("claude", {}, orden=["buscar", "claude", modelo])
     assert r.returncode != 0 and "modelo no válido" in r.stdout
     assert resultados == PREVIO
 
@@ -255,7 +279,7 @@ def test_la_busqueda_puede_esperar(ejecutar, tmp_path, provider):
         else {"type": "item.started", "item": {"type": "mcp_tool_call", "tool": "esperar"}}
     )
     salida = {"error": None, "resumen": "", "ofertas": []}
-    r, _ = ejecutar(provider, f"echo '{json.dumps(uso)}'\n{evento_final(provider, salida)}")
+    r, _ = ejecutar(provider, (plan := evento_final(provider, salida)) | {"eventos": [uso, *plan.get("eventos", [])]})
     assert r.returncode == 0, r.stdout + r.stderr
     assert "[espera]" in r.stdout
     args = (tmp_path / "args").read_text()
@@ -273,7 +297,7 @@ def test_servidor_de_espera():
     ]
     inicio = time.monotonic()
     r = subprocess.run(
-        ["python3", ROOT / "runner/espera_mcp.py"],
+        [sys.executable, ROOT / "runner/espera_mcp.py"],
         input="\n".join(map(json.dumps, peticiones)), capture_output=True, text=True, timeout=30,
     )
     assert time.monotonic() - inicio >= 10
@@ -285,23 +309,21 @@ def test_servidor_de_espera():
 
 @pytest.mark.parametrize("provider", ["claude", "codex"])
 def test_la_plantilla_se_envia_como_texto_e_imagen(ejecutar, con_documentos, tmp_path, provider):
-    (con_documentos / "plantilla.pdf").write_bytes(b"%PDF-1.7")
-    pdftoppm = tmp_path / "bin" / "pdftoppm"
-    pdftoppm.write_text('#!/usr/bin/bash\necho PNG >"${@: -1}-1.png"\n')
-    pdftoppm.chmod(0o755)
+    (con_documentos / "plantilla.pdf").write_bytes(pdf("TEXTO-PLANTILLA"))
     tarea = {"id": TAREA_ID, "tipo": "cv", "oferta_id": None, "cv_id": None, "oferta": None}
     (con_documentos / "tasks.json").write_text(json.dumps([tarea]))
-    orden = [ROOT / "runner/task-agent.sh", provider, TAREA_ID]
+    orden = ["tarea", provider, TAREA_ID]
     r, _ = ejecutar(provider, evento_final(provider, {"a": 1}), orden=orden)
     assert r.returncode == 0, r.stdout + r.stderr
     entrada, args = (tmp_path / "stdin").read_text(), (tmp_path / "args").read_text()
     if provider == "claude":
         texto, imagen = json.loads(entrada)["message"]["content"]
-        assert imagen["source"] == {"type": "base64", "media_type": "image/png", "data": "UE5HCg=="}
+        assert imagen["source"]["media_type"] == "image/png"
+        assert base64.b64decode(imagen["source"]["data"]).startswith(b"\x89PNG")
         entrada = texto["text"]
     else:
         assert f"--image={tmp_path}/run/plantilla-1.png" in args
-    assert '<plantilla paginas_en_imagen="1">\nTEXTO-DEL-CV' in entrada
+    assert '<plantilla paginas_en_imagen="1">\nTEXTO-PLANTILLA' in entrada
 
 
 def test_la_busqueda_solo_abre_los_portales_elegidos(ejecutar, tmp_path):
@@ -326,7 +348,7 @@ def test_la_busqueda_solo_abre_los_portales_elegidos(ejecutar, tmp_path):
 def test_recomendar_no_recibe_datos_personales(ejecutar, con_documentos, tmp_path, provider, tipo):
     tarea = {"id": TAREA_ID, "tipo": tipo, "oferta_id": None, "cv_id": None, "oferta": None}
     (con_documentos / "tasks.json").write_text(json.dumps([tarea]))
-    orden = [ROOT / "runner/task-agent.sh", provider, TAREA_ID]
+    orden = ["tarea", provider, TAREA_ID]
     r, _ = ejecutar(provider, evento_final(provider, {"a": 1}), orden=orden)
     assert r.returncode == 0, r.stdout + r.stderr
     prompt = (tmp_path / "stdin").read_text()
@@ -353,7 +375,7 @@ def test_tipos_de_busqueda(ejecutar, tmp_path, tipos, linkedin, infojobs):
 def test_evaluar_oferta(ejecutar, con_documentos, tmp_path, provider, texto):
     tarea = {"id": TAREA_ID, "tipo": "evaluacion", "oferta_id": "1", "oferta": {"url": "https://www.x.cl/7"}, "texto": texto}
     (con_documentos / "tasks.json").write_text(json.dumps([tarea]))
-    orden = [ROOT / "runner/task-agent.sh", provider, TAREA_ID]
+    orden = ["tarea", provider, TAREA_ID]
     r, _ = ejecutar(provider, evento_final(provider, {"error": None}), orden=orden)
     assert r.returncode == 0, r.stdout + r.stderr
     prompt, args = (tmp_path / "stdin").read_text(), (tmp_path / "args").read_text()
@@ -389,13 +411,16 @@ def test_un_nulo_escrito_como_texto_no_es_un_error(ejecutar, nulo):
 def test_perfil_desde_un_cv(ejecutar, con_documentos, tmp_path, provider):
     tarea = {"id": TAREA_ID, "tipo": "perfil", "oferta_id": None, "cv_id": CV_ID, "oferta": None}
     (con_documentos / "tasks.json").write_text(json.dumps([tarea]))
-    orden = [ROOT / "runner/task-agent.sh", provider, TAREA_ID]
+    orden = ["tarea", provider, TAREA_ID]
     r, _ = ejecutar(provider, evento_final(provider, {"perfil": "# A", "avisos": []}), orden=orden)
     assert r.returncode == 0, r.stdout + r.stderr
     prompt, args = (tmp_path / "stdin").read_text(), (tmp_path / "args").read_text()
     assert "TEXTO-DEL-CV" in prompt and "TEXTO-DEL-PERFIL" in prompt
     assert "WebFetch" not in args and "web_search=live" not in args
 
-    (tmp_path / "bin" / "pdftotext").write_text("#!/usr/bin/bash\n")  # escaneado
+    (con_documentos / "cvs" / f"{CV_ID}.pdf").write_bytes(pdf())  # escaneado
     r, _ = ejecutar(provider, None, orden=orden)
     assert r.returncode != 0 and "escaneado" in r.stdout.splitlines()[-1]
+    (con_documentos / "cvs" / f"{CV_ID}.pdf").write_bytes(b"%PDF-1.7")  # dañado
+    r, _ = ejecutar(provider, None, orden=orden)
+    assert r.stdout.splitlines()[-1] == "ERROR: No se pudo leer el CV."

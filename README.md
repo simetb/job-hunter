@@ -3,15 +3,19 @@
 PoC que busca empleo en LinkedIn y en los portales que elijas con la CLI de IA que ya tienes instalada (Claude Code o Codex) y muestra las ofertas en una web local.
 
 ```bash
-./start.sh   # http://localhost:3000
-./stop.sh    # detiene también la búsqueda en curso
+python3 job_hunter.py iniciar   # http://localhost:3000
+python3 job_hunter.py detener   # detiene también la búsqueda en curso
 ```
+
+En Linux y macOS, `./start.sh` y `./stop.sh` hacen lo mismo.
 
 ## Requisitos
 
-- Linux, Docker con Compose, Python 3, `curl` y `jq`.
+- Docker con Compose y Python 3.10 o posterior (en Debian y Ubuntu, también el paquete `python3-venv`).
+- Comprobado en Linux. El código está preparado para Windows y macOS, pero aún no se ha probado en ellos.
 - `claude` o `codex` en el PATH, con la sesión iniciada (`claude auth login` o `codex login`).
-- `pdftotext` (paquete `poppler` o `poppler-utils`), solo si usas CV.
+
+El primer arranque instala en `.runtime/venv` las dependencias del ejecutor (`runner/requirements.txt`), que leen los PDF.
 
 ## Cómo funciona
 
@@ -19,12 +23,12 @@ PoC que busca empleo en LinkedIn y en los portales que elijas con la CLI de IA q
 Navegador ──> frontend (nginx, 127.0.0.1:3000) ──> backend (FastAPI) ──> data/*.json
                                                        ▲                     ▲
                     runner/worker.py (anfitrión) ──────┘                     │
-                         └── run-agent.sh ──> claude | codex ────────────────┘
+                         └── agente.py ──> claude | codex ───────────────────┘
 ```
 
 1. «Buscar empleo» crea una búsqueda pendiente con el proveedor guardado en `preferences.json`.
-2. `worker.py` consulta al backend cada 2 segundos, la reclama y ejecuta `run-agent.sh <proveedor> <modelo>`.
-3. El script une `prompts/agent-prompt.md`, las preferencias, el texto del CV por defecto y el perfil, llama a la CLI y guarda las ofertas en `data/results.json`.
+2. `worker.py` consulta al backend cada 2 segundos, la reclama y ejecuta `agente.py buscar <proveedor> <modelo>`.
+3. `agente.py` une `prompts/agent-prompt.md`, las preferencias, el texto del CV por defecto y el perfil, llama a la CLI y guarda las ofertas en `data/results.json`.
 4. El backend valida cada oferta, vuelve a aplicar los filtros comprobables y elimina duplicados. Los descartes quedan en el registro.
 
 Una búsqueda fallida termina en «Error» con el mensaje real y conserva los resultados anteriores.
@@ -90,13 +94,13 @@ Al terminar una búsqueda se comparan solas las 3 mejores ofertas a partir del 8
 
 **Plantilla.** Puedes subir un CV de referencia para que los que cree la IA se le parezcan. La IA recibe su texto y una imagen de las dos primeras páginas, y devuelve una descripción del diseño (columnas, colores, orden y nombre de las secciones, tipo de letra) que el backend aplica. No es una copia exacta: no se reproducen fotos, iconos ni gráficos, y la letra es Lato o Liberation Serif. El contenido sale solo de tu perfil. Se guarda en `data/plantilla.pdf`.
 
-Las tareas las ejecuta `runner/task-agent.sh` con el proveedor elegido, de una en una. La IA devuelve el contenido del CV como JSON y el backend lo maqueta en PDF con WeasyPrint. Los prompts están en `prompts/{analisis,evaluacion,revision,cv,perfil,entrevista,portales,empresas}-prompt.md`.
+Las tareas las ejecuta `runner/agente.py tarea` con el proveedor elegido, de una en una. La IA devuelve el contenido del CV como JSON y el backend lo maqueta en PDF con WeasyPrint. Los prompts están en `prompts/{analisis,evaluacion,revision,cv,perfil,entrevista,portales,empresas}-prompt.md`.
 
 **Revisa cada CV generado antes de enviarlo.** El prompt prohíbe añadir experiencia que no conste y la aplicación muestra avisos, pero no hay comprobación automática de que cada frase sea cierta.
 
 ## Propuestas
 
-«Aplicar con este CV», en cada oferta, crea una propuesta. También puedes elegir varias (hasta 50) y aplicar a todas a la vez, con tu CV por defecto o con uno creado para cada oferta. En el segundo caso puedes pedir que cada CV espere tu aprobación o continuar sin ella. Se preparan una tras otra, cada una en su pestaña, y puedes quitar de la cola las que no hayan empezado. `runner/apply-agent.sh` lanza Claude Code con Claude in Chrome, que abre la oferta en tu navegador, adjunta el CV elegido en el formulario del portal (en LinkedIn, la solicitud sencilla) y rellena lo que conste literalmente en el CV. **Se detiene antes de enviar**: revisas la pestaña, pulsas el botón final y marcas la propuesta como enviada.
+«Aplicar con este CV», en cada oferta, crea una propuesta. También puedes elegir varias (hasta 50) y aplicar a todas a la vez, con tu CV por defecto o con uno creado para cada oferta. En el segundo caso puedes pedir que cada CV espere tu aprobación o continuar sin ella. Se preparan una tras otra, cada una en su pestaña, y puedes quitar de la cola las que no hayan empezado. `runner/agente.py candidatura` lanza Claude Code con Claude in Chrome, que abre la oferta en tu navegador, adjunta el CV elegido en el formulario del portal (en LinkedIn, la solicitud sencilla) y rellena lo que conste literalmente en el CV. **Se detiene antes de enviar**: revisas la pestaña, pulsas el botón final y marcas la propuesta como enviada.
 
 Requisitos adicionales:
 
@@ -128,7 +132,7 @@ La lista que muestra la web está en `frontend/src/types.ts` (`MODELOS`) y los v
 
 ## Invocación de las CLI
 
-Comprobada con Claude Code 2.1.347 y codex-cli 0.177.4. Los argumentos están en `cli_claude` y `cli_codex`, en `runner/common.sh`.
+Comprobada con Claude Code 2.1.351 y codex-cli 0.178.0. Los argumentos están en `runner/cli.py`; lo que depende del sistema operativo, en `runner/sistema.py`.
 
 - **Claude Code**: `claude --print` con `--json-schema`, solo con `WebSearch`, con `WebFetch` limitado a los portales y empresas elegidos y con `esperar`. La revisión y la generación de CV no usan ninguna herramienta.
 - **Codex**: `codex exec` con `--output-schema`, búsqueda web activada, sandbox de solo lectura y sin shell, apps ni plugins.
@@ -137,7 +141,7 @@ Comprobada con Claude Code 2.1.347 y codex-cli 0.177.4. Los argumentos están en
 
 Se usa la autenticación existente de cada CLI, pero no tus MCP, hooks ni ajustes de proyecto. Codex ignora también `config.toml`. Cada búsqueda consume cuota de tu cuenta.
 
-Para probar el script sin la web: `./runner/run-agent.sh claude [modelo]`.
+Para probar una búsqueda sin la web: `.runtime/venv/bin/python runner/agente.py buscar claude [modelo]`.
 
 Variables opcionales, leídas al arrancar el ejecutor: `JOB_HUNTER_TIMEOUT`, límite por búsqueda en segundos (1800 por defecto).
 
@@ -169,7 +173,7 @@ Variables opcionales, leídas al arrancar el ejecutor: `JOB_HUNTER_TIMEOUT`, lí
 ## Tests
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt
+python3 -m venv .venv && .venv/bin/pip install -r backend/requirements-dev.txt -r runner/requirements.txt
 (cd backend && ../.venv/bin/python -m pytest)
 .venv/bin/python -m pytest runner/tests   # usa CLI falsas, sin red
 ```
