@@ -15,6 +15,7 @@ interface Props {
   onPrepararVarias: (elegidas: ParejaCv[], opciones: OpcionesLote) => Promise<boolean>
   onFaltaDocumento: (motivo: string) => void
   onTarea: (tarea: NuevaTarea) => void
+  onMejorar: (ofertas: string[], aplicar: boolean, aprobar: boolean) => Promise<boolean>
   onVerPropuestas: () => void
 }
 
@@ -30,6 +31,7 @@ export function Resultados({
   onPrepararVarias,
   onFaltaDocumento,
   onTarea,
+  onMejorar,
   onVerPropuestas,
 }: Props) {
   const [compatibilidad, setCompatibilidad] = useState(0)
@@ -175,6 +177,10 @@ export function Resultados({
               tienePerfil={tienePerfil}
               onCancelar={() => setEligiendoCv(false)}
               onAplicar={aplicar}
+              onMejorar={async (aprobar) => {
+                await onMejorar(elegidas.map((o) => o.clave), true, aprobar)
+                setEligiendoCv(false)
+              }}
             />
           )}
 
@@ -196,6 +202,7 @@ export function Resultados({
                   onPreparar={(cv) => onPreparar(oferta.clave, cv)}
                   onFaltaDocumento={onFaltaDocumento}
                   onTarea={onTarea}
+                  onMejorar={() => onMejorar([oferta.clave], false, true)}
                   onVerPropuestas={onVerPropuestas}
                 />
               ))}

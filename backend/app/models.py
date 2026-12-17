@@ -307,7 +307,7 @@ class Preparacion(BaseModel):
     pendientes: list[TextoIA]
 
 
-TipoTarea = Literal["analisis", "revision", "cv", "entrevista", "perfil", "portales", "empresas", "evaluacion"]
+TipoTarea = Literal["analisis", "revision", "cv", "entrevista", "perfil", "mejora", "portales", "empresas", "evaluacion"]
 MAX_PERFIL = 200_000
 
 
@@ -335,6 +335,29 @@ class PerfilDeCv(BaseModel):
 
     perfil: str = Field(min_length=1, max_length=MAX_PERFIL)
     avisos: list[TextoIA]
+
+
+class RequisitoPendiente(BaseModel):
+    requisito: TextoIAObligatorio
+    motivo: TextoIA
+
+
+class OfertaMejorada(BaseModel):
+    """Compatibilidad de una oferta con el borrador del perfil y lo que sigue sin cubrir."""
+
+    oferta_id: str
+    compatibilidad: Porcentaje
+    motivo: TextoIA
+    pendientes: list[RequisitoPendiente]
+
+
+class MejoraDePerfil(BaseModel):
+    """Borrador del perfil completado para unas ofertas. Sin preguntas, no se puede mejorar más."""
+
+    perfil: str = Field(min_length=1, max_length=MAX_PERFIL)
+    cambios: list[TextoIA]
+    preguntas: list[Pregunta]
+    ofertas: list[OfertaMejorada]
 
 
 class PortalRecomendado(BaseModel):

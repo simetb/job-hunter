@@ -167,7 +167,24 @@ def interviene(cv: dict, tarea: dict) -> bool:
         return cv["id"] == tarea["cv_id"]
     if tipo == "cv":  # el principal, por si al perfil le falta algún dato
         return cv["principal"] and not cv["generado"]
-    return tipo == "entrevista" and not cv["generado"]
+    return tipo in ("entrevista", "mejora") and not cv["generado"]
+
+
+def ofertas_por_mejorar(tarea: dict, tareas: list[dict]) -> list[dict]:
+    """Las ofertas con los requisitos de su análisis o, si ha fallado, con los datos de la búsqueda."""
+    analisis = {t["oferta_id"]: t["resultado"] for t in tareas if t["tipo"] == "analisis" and t.get("resultado")}
+    ofertas = []
+    for elegida in tarea["ofertas"]:
+        datos = {"oferta_id": elegida["oferta_id"]} | solo(elegida["oferta"], "puesto", "empresa")
+        if previo := analisis.get(elegida["oferta_id"]):
+            claves = ("requisito", "obligatorio", "estado", "detalle", "impacto")
+            datos["compatibilidad_previa"] = previo["compatibilidad_perfil"]
+            datos["requisitos"] = [solo(r, *claves) for r in previo["requisitos"]]
+        else:
+            datos["compatibilidad_previa"] = elegida["oferta"]["compatibilidad"]
+            datos |= solo(elegida["oferta"], "tecnologias", "requisitos_faltantes", "motivo_compatibilidad")
+        ofertas.append(datos)
+    return ofertas
 
 
 def prompt_de_tarea(tarea: dict, tareas: list[dict]) -> str:
@@ -177,14 +194,14 @@ def prompt_de_tarea(tarea: dict, tareas: list[dict]) -> str:
     prompt += instrucciones(tipo) + f"\n---\n\nFecha de hoy: {date.today()}\n\n"
     if oferta:
         prompt += bloque("oferta", compacto({k: v for k, v in oferta.items() if k not in ("id", "estado")})) + "\n"
-    else:
+    elif tipo != "mejora":
         prompt += "No hay oferta concreta.\n\n"
 
     if tipo == "cv" and tarea.get("oferta_id"):
         # El análisis previo, si lo hay, aporta los requisitos completos de la oferta.
         for t in tareas:
             if t["tipo"] == "analisis" and t.get("oferta_id") == tarea["oferta_id"] and t.get("resultado"):
-                requisitos = [solo(r, "requisito", "obligatorio", "estado") for r in t["resultado"]["requisitos"]]
+                requisitos = [solo(r, "requisito", "obligatorio") for r in t["resultado"]["requisitos"]]
                 prompt += bloque("requisitos_de_la_oferta", compacto(requisitos)) + "\n"
     if tipo == "evaluacion":
         moneda = leer("preferences.json", {}).get("moneda") or "EUR"
@@ -195,10 +212,13 @@ def prompt_de_tarea(tarea: dict, tareas: list[dict]) -> str:
     if tipo in RECOMENDAR:  # abre webs cualesquiera: no recibe datos personales
         claves = ("puestos", "ubicaciones", "nivel_experiencia", "tecnologias_preferidas", "filtro_personalizado")
         return prompt + bloque("busca", compacto(solo(leer("preferences.json", {}), *claves))) + "\n"
+    if tipo == "mejora":
+        prompt += bloque("ofertas", "\n".join(compacto(o) for o in ofertas_por_mejorar(tarea, tareas))) + "\n"
     prompt += perfil() + "\n"
     if tipo == "entrevista":
         claves = ("puestos", "nivel_experiencia", "tecnologias_preferidas")
         prompt += bloque("busca", compacto(solo(leer("preferences.json", {}), *claves))) + "\n"
+    if tipo in ("entrevista", "mejora"):
         if borrador := (tarea.get("resultado") or {}).get("perfil"):
             prompt += bloque("borrador", borrador) + "\n"
         respuestas = [r | {"respuesta": r["respuesta"] or "(sin responder)"} for r in tarea["respuestas"]]

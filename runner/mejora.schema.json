@@ -1,0 +1,85 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "perfil",
+    "cambios",
+    "preguntas",
+    "ofertas"
+  ],
+  "properties": {
+    "perfil": {
+      "type": "string"
+    },
+    "cambios": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "preguntas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pregunta",
+          "ayuda"
+        ],
+        "properties": {
+          "pregunta": {
+            "type": "string"
+          },
+          "ayuda": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "ofertas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "oferta_id",
+          "compatibilidad",
+          "motivo",
+          "pendientes"
+        ],
+        "properties": {
+          "oferta_id": {
+            "type": "string"
+          },
+          "compatibilidad": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "pendientes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "requisito",
+                "motivo"
+              ],
+              "properties": {
+                "requisito": {
+                  "type": "string"
+                },
+                "motivo": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

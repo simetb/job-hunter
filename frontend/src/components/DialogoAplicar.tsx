@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Cv, OpcionesLote } from '../types'
+import { MAX_MEJORA, type Cv, type OpcionesLote } from '../types'
 
 interface PropsOpcion {
   grupo: string
@@ -39,12 +39,14 @@ interface Props {
   tienePerfil: boolean
   onCancelar: () => void
   onAplicar: (opciones: OpcionesLote) => Promise<void>
+  /** Completa antes el perfil con lo que piden las ofertas. */
+  onMejorar: (aprobar: boolean) => Promise<void>
 }
 
 /** Pregunta con qué CV aplicar a varias ofertas. Necesita al menos un CV o el perfil. */
-export function DialogoAplicar({ total, porDefecto, tienePerfil, onCancelar, onAplicar }: Props) {
+export function DialogoAplicar({ total, porDefecto, tienePerfil, onCancelar, onAplicar, onMejorar }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null)
-  const [crear, setCrear] = useState(!porDefecto)
+  const [cv, setCv] = useState<'defecto' | 'crear' | 'mejorar'>(porDefecto ? 'defecto' : 'crear')
   const [aprobar, setAprobar] = useState(true)
   const [enviando, setEnviando] = useState(false)
 
@@ -61,7 +63,7 @@ export function DialogoAplicar({ total, porDefecto, tienePerfil, onCancelar, onA
         onSubmit={async (e) => {
           e.preventDefault()
           setEnviando(true)
-          await onAplicar({ crear_cv: crear, aprobar })
+          await (cv === 'mejorar' ? onMejorar(aprobar) : onAplicar({ crear_cv: cv === 'crear', aprobar }))
           setEnviando(false)
         }}
         className="space-y-5"
@@ -74,10 +76,10 @@ export function DialogoAplicar({ total, porDefecto, tienePerfil, onCancelar, onA
           <legend className="etiqueta">CV que se utilizará</legend>
           <Opcion
             grupo="cv"
-            elegida={!crear}
+            elegida={cv === 'defecto'}
             desactivada={!porDefecto}
             titulo="Utilizar el CV por defecto"
-            onElegir={() => setCrear(false)}
+            onElegir={() => setCv('defecto')}
           >
             {porDefecto
               ? `«${porDefecto.nombre}», excepto en las ofertas que ya dispongan de un CV propio o en las que se haya seleccionado otro.`
@@ -85,18 +87,31 @@ export function DialogoAplicar({ total, porDefecto, tienePerfil, onCancelar, onA
           </Opcion>
           <Opcion
             grupo="cv"
-            elegida={crear}
+            elegida={cv === 'crear'}
             desactivada={!tienePerfil}
             titulo="Crear un CV para cada oferta"
-            onElegir={() => setCrear(true)}
+            onElegir={() => setCv('crear')}
           >
             {tienePerfil
               ? 'La IA lo adapta a cada oferta con los datos de tu perfil. Requiere más tiempo y consume más cuota.'
               : 'Requiere tu perfil profesional. Complétalo en «CV y perfil».'}
           </Opcion>
+          <Opcion
+            grupo="cv"
+            elegida={cv === 'mejorar'}
+            desactivada={!tienePerfil || total > MAX_MEJORA}
+            titulo="Maximizar antes la compatibilidad"
+            onElegir={() => setCv('mejorar')}
+          >
+            {!tienePerfil
+              ? 'Requiere tu perfil profesional. Complétalo en «CV y perfil».'
+              : total > MAX_MEJORA
+                ? `Disponible para un máximo de ${MAX_MEJORA} ofertas.`
+                : 'La IA analiza las ofertas y te pregunta una sola vez por lo que falta en tu perfil. Después crea un CV para cada una. Es la opción que más cuota consume.'}
+          </Opcion>
         </fieldset>
 
-        {crear && (
+        {cv !== 'defecto' && (
           <fieldset className="space-y-2">
             <legend className="etiqueta">Revisión de los CV</legend>
             <Opcion grupo="aprobar" elegida={aprobar} titulo="Solicitar mi aprobación" onElegir={() => setAprobar(true)}>
@@ -122,7 +137,7 @@ export function DialogoAplicar({ total, porDefecto, tienePerfil, onCancelar, onA
             Cancelar
           </button>
           <button disabled={enviando} className="boton boton-acento">
-            Aplicar
+            {cv === 'mejorar' ? 'Continuar' : 'Aplicar'}
           </button>
         </div>
       </form>

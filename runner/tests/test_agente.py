@@ -424,3 +424,28 @@ def test_perfil_desde_un_cv(ejecutar, con_documentos, tmp_path, provider):
     (con_documentos / "cvs" / f"{CV_ID}.pdf").write_bytes(b"%PDF-1.7")  # dañado
     r, _ = ejecutar(provider, None, orden=orden)
     assert r.stdout.splitlines()[-1] == "ERROR: No se pudo leer el CV."
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_mejorar_la_compatibilidad(ejecutar, con_documentos, tmp_path, provider):
+    oferta = {"puesto": "PUESTO-X", "empresa": "E", "compatibilidad": 44, "requisitos_faltantes": ["FALTA-B"]}
+    analisis = {
+        "id": "c" * 32, "tipo": "analisis", "oferta_id": "1",
+        "resultado": {"compatibilidad_perfil": 62, "requisitos": [{"requisito": "REQUISITO-A", "estado": "falta"}]},
+    }
+    mejora = {
+        "id": TAREA_ID, "tipo": "mejora", "oferta_id": None, "cv_id": None, "oferta": None, "resultado": {"perfil": "BORRADOR-X"},
+        "ofertas": [{"oferta_id": "1", "oferta": oferta}, {"oferta_id": "2", "oferta": oferta}],
+        "respuestas": [{"pregunta": "P", "respuesta": "R-UNO"}],
+    }
+    (con_documentos / "tasks.json").write_text(json.dumps([analisis, mejora]))
+    r, _ = ejecutar(provider, evento_final(provider, {"perfil": "# A"}), orden=["tarea", provider, TAREA_ID])
+    assert r.returncode == 0, r.stdout + r.stderr
+    prompt, args = (tmp_path / "stdin").read_text(), (tmp_path / "args").read_text()
+    primera, segunda = prompt.split("<ofertas>\n")[1].split("\n</ofertas>")[0].splitlines()
+    assert "REQUISITO-A" in primera and '"compatibilidad_previa":62' in primera
+    assert "FALTA-B" in segunda and '"compatibilidad_previa":44' in segunda  # su análisis falló
+    for texto in ("TEXTO-DEL-PERFIL", "TEXTO-DEL-CV", "BORRADOR-X", "R-UNO"):
+        assert texto in prompt
+    assert "No hay oferta concreta" not in prompt
+    assert "WebFetch" not in args and "web_search=live" not in args

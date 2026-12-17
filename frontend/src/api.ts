@@ -76,6 +76,11 @@ export const api = {
   descartarBorrador: () => pedir<Tarea[]>('profile/draft', { method: 'DELETE' }),
   tareas: () => pedir<Tarea[]>('tasks'),
   crearTarea: (tarea: NuevaTarea) => pedir<Tarea[]>('tasks', json('POST', tarea)),
+  mejorar: (ofertas: string[], aplicar: boolean, aprobar: boolean) =>
+    pedir<Tarea[]>('improvements', json('POST', { ofertas, aplicar, aprobar })),
+  terminarMejora: (ofertas: string[]) =>
+    pedir<{ perfil: string; tareas: Tarea[]; propuestas: Propuesta[] }>('improvements/save', json('POST', { ofertas })),
+  descartarMejora: () => pedir<Tarea[]>('improvements', { method: 'DELETE' }),
   quitarEvaluacion: (oferta: string) => pedir<Tarea[]>(`evaluations/${oferta}`, { method: 'DELETE' }),
   estado: () => pedir<EstadoBusqueda>('search'),
   buscar: () => pedir<EstadoBusqueda>('search', { method: 'POST' }),

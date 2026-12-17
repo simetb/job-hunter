@@ -917,3 +917,90 @@ def test_descartar_el_perfil_de_un_cv(con_cv):
 def test_los_metadatos_del_pdf_solo_llevan_el_titulo():
     with pypdfium2.PdfDocument(crear_pdf(CvGenerado.model_validate(CV))) as pdf:
         assert {k: v for k, v in pdf.get_metadata_dict().items() if v} == {"Title": "CV Ana Peña"}
+
+
+# --- Maximizar la compatibilidad ---------------------------------------------------------
+
+
+def mejora(*ids: str, **cambios) -> dict:
+    ofertas = [{"oferta_id": i, "compatibilidad": 60, "motivo": "", "pendientes": []} for i in ids]
+    return {"perfil": "# Ana, mejorada", "cambios": ["Negociación"], "preguntas": [], "ofertas": ofertas} | cambios
+
+
+def analisis(compatibilidad: int) -> dict:
+    return {
+        "oferta_completa": True, "resumen": "", "compatibilidad_perfil": compatibilidad, "requisitos": [REQUISITO], "cvs": [],
+    }  # fmt: skip
+
+
+def empezar_mejora(api, *ids: str, **opciones):
+    return api.post("/api/improvements", json={"ofertas": ids, **opciones})
+
+
+@pytest.fixture
+def con_perfil(con_cv):
+    con_cv.put("/api/profile", json={"contenido": "# Ana"})
+    return con_cv
+
+
+def test_mejorar_la_compatibilidad(con_perfil, data):
+    assert tarea(con_perfil, tipo="mejora").status_code == 409  # no se empieza así
+    assert empezar_mejora(con_perfil, "1000001").status_code == 202
+    assert empezar_mejora(con_perfil, "1000002").status_code == 409  # de una en una
+    completar(con_perfil, analisis(62))  # antes se analiza la oferta
+    pregunta = {"pregunta": "¿Has negociado?", "ayuda": ""}
+    ronda = completar(con_perfil, mejora("1000001", preguntas=[pregunta]))
+    assert ronda["tipo"] == "mejora" and ronda["resultado"]["ofertas"][0]["inicial"] == 62
+
+    respuestas = [{"pregunta": "¿Has negociado?", "respuesta": "Sí"}]
+    assert tarea(con_perfil, tipo="mejora", respuestas=respuestas).status_code == 202
+    assert con_perfil.post("/api/improvements/save", json={"ofertas": []}).status_code == 409
+    final = mejora("1000001")
+    final["ofertas"][0]["compatibilidad"] = 81
+    ronda = completar(con_perfil, final)
+    assert ronda["respuestas"] == respuestas
+    assert [(o["inicial"], o["compatibilidad"]) for o in ronda["resultado"]["ofertas"]] == [(62, 81)]
+    assert con_perfil.get("/api/profile").json()["contenido"] == "# Ana"  # hasta que se guarde
+
+    (data / "results.json").write_text("[]")  # una búsqueda posterior no impide terminar
+    assert con_perfil.post("/api/improvements/save", json={"ofertas": ["1000009"]}).status_code == 409
+    fin = con_perfil.post("/api/improvements/save", json={"ofertas": ["1000001"]}).json()
+    assert fin["perfil"] == "# Ana, mejorada" and fin["propuestas"] == []
+    assert [(t["tipo"], t["oferta_id"]) for t in fin["tareas"]] == [("analisis", "1000001"), ("cv", "1000001")]
+    assert (data / "profile.anterior.md").read_text() == "# Ana"
+
+
+def test_mejorar_y_aplicar_en_lote(con_perfil):
+    # Una de las ofertas ya tenía un CV, hecho con el perfil anterior.
+    tarea(con_perfil, tipo="cv", oferta_id="1000001")
+    anterior = completar(con_perfil, CV)["resultado"]["cv_id"]
+    empezar_mejora(con_perfil, "1000001", "1000002", "1000001", aplicar=True, aprobar=True)
+    completar(con_perfil, analisis(50))
+    completar(con_perfil, None, error="No se pudo leer")  # el análisis puede fallar
+    ronda = completar(con_perfil, mejora("1000002", "1000001"))
+    assert [(o["oferta_id"], o["inicial"]) for o in ronda["resultado"]["ofertas"]] == [("1000001", 50), ("1000002", 60)]
+    fin = con_perfil.post("/api/improvements/save", json={"ofertas": ["1000001", "1000002"]}).json()
+    assert [(p["id"], p["estado"]) for p in fin["propuestas"]] == [("1000001", "creando_cv"), ("1000002", "creando_cv")]
+    nuevo = completar(con_perfil, CV)["resultado"]["cv_id"]
+    propuesta = con_perfil.get("/api/applications").json()[0]
+    assert propuesta["estado"] == "por_aprobar" and propuesta["cv"]["id"] == nuevo != anterior
+
+
+def test_mejora_incompleta_y_descartada(con_perfil):
+    assert con_perfil.delete("/api/improvements").status_code == 409
+    empezar_mejora(con_perfil, "1000001", "1000002")
+    completar(con_perfil, analisis(50))
+    completar(con_perfil, analisis(50))
+    ronda = completar(con_perfil, mejora("1000001"))
+    assert ronda["estado"] == "error" and "todas las ofertas" in ronda["error"]
+    assert "mejora" not in [t["tipo"] for t in con_perfil.delete("/api/improvements").json()]
+    assert con_perfil.get("/api/profile").json()["contenido"] == "# Ana"
+
+
+def test_mejorar_requiere_perfil_y_ofertas(con_cv):
+    assert empezar_mejora(con_cv, "1000001").status_code == 409
+    assert con_cv.get("/api/tasks").json() == []
+    con_cv.put("/api/profile", json={"contenido": "# Ana"})
+    assert empezar_mejora(con_cv, "1000001", "7654321").status_code == 409  # no existe
+    assert empezar_mejora(con_cv).status_code == 422
+    assert con_cv.get("/api/tasks").json() == []

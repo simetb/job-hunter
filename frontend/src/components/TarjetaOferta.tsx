@@ -47,6 +47,7 @@ interface Props {
   /** Lleva a subir lo que falta, con el motivo. */
   onFaltaDocumento: (motivo: string) => void
   onTarea: (tarea: NuevaTarea) => void
+  onMejorar: () => void
   onVerPropuestas: () => void
 }
 
@@ -64,6 +65,7 @@ export function TarjetaOferta({
   onPreparar,
   onFaltaDocumento,
   onTarea,
+  onMejorar,
   onVerPropuestas,
 }: Props) {
   const id = oferta.clave
@@ -171,6 +173,16 @@ export function TarjetaOferta({
             className="boton"
           >
             {cvs.some((c) => c.oferta === id) ? 'Crear otro CV para esta oferta' : 'Crear CV para esta oferta'}
+          </button>
+          <button
+            onClick={() =>
+              tienePerfil
+                ? onMejorar()
+                : onFaltaDocumento('Para maximizar la compatibilidad, completa antes tu perfil profesional.')
+            }
+            className="boton"
+          >
+            Maximizar compatibilidad
           </button>
         </div>
         {analisis && <EstadoTarea tarea={analisis} texto="Analizando la oferta" />}

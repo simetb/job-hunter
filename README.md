@@ -85,6 +85,7 @@ En «CV y perfil» puedes subir varios CV y tu **perfil profesional**: un Markdo
 | Crear o completar con preguntas | CV y perfil | Entrevista para redactar el perfil (ver abajo) |
 | Comparar con mi perfil / Analizar requisitos no cubiertos | Cada oferta | Compara la oferta con tu perfil y puntúa también lo que cuenta cada CV. Sin perfil, usa los CV. Separa lo que cumples, lo que tienes pero tu CV no cuenta y la experiencia que te falta, con cómo conseguirla. Es el mismo análisis: por debajo del 80% se muestra como «requisitos no cubiertos» |
 | Crear CV para esta oferta | Cada oferta | Genera un PDF adaptado a partir del perfil |
+| Maximizar compatibilidad | Cada oferta, o varias al aplicar en lote | Pregunta por lo que piden las ofertas y tu perfil no cuenta, y crea los CV (ver abajo) |
 | Crear CV general | CV y perfil | Lo mismo, sin oferta concreta |
 | Revisar y mejorar | Cada CV | Dice qué parte de tu perfil expresa el CV, qué omite y cómo redactarlo mejor |
 
@@ -92,9 +93,13 @@ En «CV y perfil» puedes subir varios CV y tu **perfil profesional**: un Markdo
 
 Al terminar una búsqueda se comparan solas las 3 mejores ofertas a partir del 80%. Se desactiva en la configuración; cada comparación consume cuota.
 
+**Maximizar compatibilidad.** Sirve para una oferta o para un lote de hasta 20 («Aplicar a varias ofertas»). Primero se analizan las que no tengan análisis. Después la IA pregunta, una sola vez aunque afecte a varias, por la experiencia que piden y que tu perfil no recoge. Con tus respuestas completa un borrador del perfil y muestra la compatibilidad de cada oferta antes y después, y lo que sigue sin cubrirse. Al guardar, el borrador pasa a ser tu perfil y se crea un CV nuevo para cada oferta marcada; en un lote, además, se aplica con ellos.
+
+Solo se añade lo que respondes: no se inventa experiencia para llegar a un porcentaje. El objetivo que eliges es una referencia en pantalla y no se envía a la IA. Los porcentajes son estimaciones. Solo puede haber una mejora en curso; para ver el porcentaje nuevo en la propia oferta, repite su análisis. Las instrucciones están en `prompts/mejora-prompt.md`.
+
 **Plantilla.** Puedes subir un CV de referencia para que los que cree la IA se le parezcan. La IA recibe su texto y una imagen de las dos primeras páginas, y devuelve una descripción del diseño (columnas, colores, orden y nombre de las secciones, tipo de letra) que el backend aplica. No es una copia exacta: no se reproducen fotos, iconos ni gráficos, y la letra es Lato o Liberation Serif. El contenido sale solo de tu perfil. Se guarda en `data/plantilla.pdf`.
 
-Las tareas las ejecuta `runner/agente.py tarea` con el proveedor elegido, de una en una. La IA devuelve el contenido del CV como JSON y el backend lo maqueta en PDF con WeasyPrint. Los prompts están en `prompts/{analisis,evaluacion,revision,cv,perfil,entrevista,portales,empresas}-prompt.md`.
+Las tareas las ejecuta `runner/agente.py tarea` con el proveedor elegido, de una en una. La IA devuelve el contenido del CV como JSON y el backend lo maqueta en PDF con WeasyPrint. Los prompts están en `prompts/{analisis,evaluacion,revision,cv,perfil,mejora,entrevista,portales,empresas}-prompt.md`.
 
 **Revisa cada CV generado antes de enviarlo.** El prompt prohíbe añadir experiencia que no conste y la aplicación muestra avisos, pero no hay comprobación automática de que cada frase sea cierta.
 

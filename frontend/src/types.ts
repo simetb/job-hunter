@@ -235,6 +235,23 @@ export type TareaEvaluacion = TareaBase<'evaluacion', Evaluacion> & { oferta: { 
 export type TareaPortales = TareaBase<'portales', Escaneo>
 /** Perfil redactado a partir de un CV, pendiente de revisar. */
 export type TareaPerfil = TareaBase<'perfil', { perfil: string; avisos: string[] }>
+/** Compatibilidad de una oferta antes y después de completar el perfil. */
+export interface OfertaMejorada {
+  oferta_id: string
+  inicial: number
+  compatibilidad: number
+  motivo: string
+  pendientes: { requisito: string; motivo: string }[]
+}
+
+/** Perfil completado para una o varias ofertas. Sin preguntas, no se puede mejorar más. */
+export type TareaMejora = TareaBase<'mejora', Ronda & { cambios: string[]; ofertas: OfertaMejorada[] }> & {
+  ofertas: { oferta_id: string; oferta: Oferta }[]
+  respuestas: Respuesta[]
+  /** Al terminar, además de crear los CV, se aplica con ellos. */
+  aplicar: boolean
+  aprobar: boolean
+}
 export type TareaEntrevista = TareaBase<'entrevista', Ronda>
 export type TareaAnalisis = TareaBase<'analisis', Analisis>
 export type TareaRevision = TareaBase<'revision', Revision>
@@ -245,6 +262,7 @@ export type Tarea =
   | TareaCv
   | TareaEntrevista
   | TareaPerfil
+  | TareaMejora
   | TareaPortales
   | TareaEmpresas
   | TareaEvaluacion
@@ -254,7 +272,7 @@ export type NuevaTarea =
   | { tipo: 'cv'; oferta_id?: string }
   | { tipo: 'portales' | 'empresas' }
   | { tipo: 'evaluacion'; url: string; texto: string }
-  | { tipo: 'entrevista'; respuestas: Respuesta[] }
+  | { tipo: 'entrevista' | 'mejora'; respuestas: Respuesta[] }
 
 export const tareaActiva = (t: Tarea | undefined) =>
   t?.estado === 'pendiente' || t?.estado === 'en_curso'
@@ -291,6 +309,9 @@ export interface OpcionesLote {
   /** Con `crear_cv`: esperar a que se revise cada uno. */
   aprobar: boolean
 }
+
+/** Ofertas que admite una mejora de compatibilidad. Coincide con el límite del backend. */
+export const MAX_MEJORA = 20
 
 /** CV con el que se aplica si no se elige otro: el creado para la oferta o el de por defecto. */
 export const cvSugerido = (oferta: Oferta, cvs: Cv[]) =>

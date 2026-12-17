@@ -19,7 +19,7 @@ interface PropsFormulario {
   onEnviar: (respuestas: Respuesta[]) => Promise<boolean>
 }
 
-function Formulario({ ronda, preguntas, onEnviar }: PropsFormulario) {
+export function Formulario({ ronda, preguntas, onEnviar }: PropsFormulario) {
   const clave = `entrevista:${ronda}`
   const [textos, setTextos] = useState<Record<string, string>>(() => JSON.parse(sessionStorage.getItem(clave) ?? '{}'))
   const [enviando, setEnviando] = useState(false)

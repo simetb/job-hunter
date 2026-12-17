@@ -64,6 +64,16 @@ class Lote(BaseModel):
     aprobar: bool = True  # con `crear_cv`: esperar a que la persona revise cada CV
 
 
+class NuevaMejora(BaseModel):
+    ofertas: list[OfertaId] = Field(min_length=1, max_length=20)
+    aplicar: bool = False  # al terminar, además de crear los CV, aplicar con ellos
+    aprobar: bool = True  # con `aplicar`: esperar a que la persona revise cada CV
+
+
+class FinMejora(BaseModel):
+    ofertas: list[OfertaId] = Field(max_length=20)  # para las que se crea un CV
+
+
 class Aprobacion(BaseModel):
     candidaturas: list[NuevaCandidatura] = Field(min_length=1, max_length=200)
 
@@ -238,6 +248,21 @@ def create_app(data_dir: Path, token: str) -> FastAPI:
     @app.delete("/api/evaluations/{oferta_id}")
     def quitar_evaluacion(oferta_id: str) -> list[dict[str, Any]]:
         store.quitar_evaluacion(oferta_id)
+        return store.tareas()
+
+    @app.post("/api/improvements", status_code=202)
+    def mejorar(datos: NuevaMejora) -> list[dict[str, Any]]:
+        store.mejorar(datos.ofertas, datos.aplicar, datos.aprobar)
+        return store.tareas()
+
+    @app.post("/api/improvements/save")
+    def terminar_mejora(datos: FinMejora) -> dict[str, Any]:
+        store.terminar_mejora(datos.ofertas)
+        return {"perfil": store.docs.perfil(), "tareas": store.tareas(), "propuestas": store.candidaturas()}
+
+    @app.delete("/api/improvements")
+    def descartar_mejora() -> list[dict[str, Any]]:
+        store.descartar_mejora()
         return store.tareas()
 
     @app.get("/api/results")

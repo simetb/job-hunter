@@ -5,6 +5,7 @@ import { Configuracion } from './components/Configuracion'
 import { Empresas } from './components/Empresas'
 import { Evaluar } from './components/Evaluar'
 import { Documentos } from './components/Documentos'
+import { Mejora } from './components/Mejora'
 import { Progreso } from './components/Progreso'
 import { Propuestas } from './components/Propuestas'
 import { Resultados } from './components/Resultados'
@@ -28,6 +29,7 @@ import {
 const VISTAS = {
   resultados: 'Resultados',
   evaluar: 'Evaluar oferta',
+  mejora: 'Maximizar compatibilidad',
   propuestas: 'Propuestas aplicadas',
   documentos: 'CV y perfil',
   ajustes: 'Ajustes',
@@ -75,6 +77,8 @@ export default function App() {
   const escaneoEmpresas = tareas.find((t) => t.tipo === 'empresas')
   const evaluaciones = tareas.filter((t) => t.tipo === 'evaluacion')
 
+  const mejora = tareas.find((t) => t.tipo === 'mejora')
+
   const ver = (nueva: keyof typeof VISTAS) => {
     setErrorAccion(null)
     setVista(nueva)
@@ -84,13 +88,28 @@ export default function App() {
     ver('documentos')
     setErrorAccion(motivo)
   }
+  const mejorar = async (ofertas: string[], aplicar: boolean, aprobar: boolean) => {
+    if (mejora) {
+      ver('mejora')
+      const misma = ofertas.length === 1 && mejora.ofertas.some((o) => o.oferta_id === ofertas[0])
+      if (!misma) setErrorAccion('Termina o descarta esta mejora antes de empezar otra.')
+      return false
+    }
+    const creada = await actuar(api.mejorar(ofertas, aplicar, aprobar), setTareas)
+    if (creada) setVista('mejora')
+    return creada
+  }
   const cuenta = {
     resultados: resultados?.ofertas.length ?? 0,
     evaluar: evaluaciones.length,
+    mejora: null,
     propuestas: propuestas.length,
     documentos: cvs.length,
     ajustes: null,
   }
+
+  // La de la mejora solo está mientras hay una.
+  const pestanas = (Object.keys(VISTAS) as (keyof typeof VISTAS)[]).filter((v) => v !== 'mejora' || mejora)
 
   const cargarPreferencias = useCallback(
     () => api.preferencias().then(setPrefs, (e) => setError(mensaje(e))),
@@ -176,7 +195,7 @@ export default function App() {
           {estado && <Progreso estado={estado} />}
 
           <nav aria-label="Secciones" className="border-linea flex flex-wrap gap-x-6 border-b">
-            {(Object.keys(VISTAS) as (keyof typeof VISTAS)[]).map((v) => (
+            {pestanas.map((v) => (
               <button
                 key={v}
                 aria-current={vista === v ? 'page' : undefined}
@@ -251,6 +270,33 @@ export default function App() {
               />
             </div>
           )}
+          {vista === 'mejora' &&
+            (mejora ? (
+              <Mejora
+                tarea={mejora}
+                tareas={tareas}
+                onResponder={(respuestas) => crearTarea({ tipo: 'mejora', respuestas })}
+                onTerminar={(ofertas) =>
+                  actuar(api.terminarMejora(ofertas), (fin) => {
+                    setPerfil(fin.perfil)
+                    setTareas(fin.tareas)
+                    setPropuestas(fin.propuestas)
+                    const enResultados = resultados?.ofertas.some((o) => ofertas.includes(o.clave))
+                    setVista(
+                      !ofertas.length ? 'documentos' : mejora.aplicar ? 'propuestas' : enResultados ? 'resultados' : 'evaluar',
+                    )
+                  })
+                }
+                onDescartar={() =>
+                  actuar(api.descartarMejora(), (nuevas) => {
+                    setTareas(nuevas)
+                    setVista('resultados')
+                  })
+                }
+              />
+            ) : (
+              <p className="text-tenue text-sm">No hay ninguna mejora de compatibilidad en curso.</p>
+            ))}
           {vista === 'evaluar' && (
             <Evaluar
               evaluaciones={evaluaciones}
@@ -262,6 +308,7 @@ export default function App() {
               onPreparar={preparar}
               onFaltaDocumento={pedirDocumento}
               onTarea={crearTarea}
+              onMejorar={mejorar}
               onQuitar={(id) => actuar(api.quitarEvaluacion(id), setTareas)}
               onVerPropuestas={() => ver('propuestas')}
             />
@@ -290,6 +337,7 @@ export default function App() {
               onPrepararVarias={prepararVarias}
               onFaltaDocumento={pedirDocumento}
               onTarea={crearTarea}
+              onMejorar={mejorar}
               onVerPropuestas={() => ver('propuestas')}
             />
           )}

@@ -21,6 +21,7 @@ interface Props {
   onPreparar: (id: string, cv: string) => void
   onFaltaDocumento: (motivo: string) => void
   onTarea: (tarea: NuevaTarea) => Promise<boolean>
+  onMejorar: (ofertas: string[], aplicar: boolean, aprobar: boolean) => Promise<boolean>
   onQuitar: (id: string) => void
   onVerPropuestas: () => void
 }
@@ -36,6 +37,7 @@ export function Evaluar({
   onPreparar,
   onFaltaDocumento,
   onTarea,
+  onMejorar,
   onQuitar,
   onVerPropuestas,
 }: Props) {
@@ -144,6 +146,7 @@ export function Evaluar({
                       onPreparar={(elegido) => onPreparar(clave, elegido)}
                       onFaltaDocumento={onFaltaDocumento}
                       onTarea={onTarea}
+                      onMejorar={() => onMejorar([clave], false, true)}
                       onVerPropuestas={onVerPropuestas}
                     />
                   </ul>

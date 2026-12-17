@@ -21,6 +21,7 @@ from .models import (
     EscaneoEmpresas,
     EstadoManual,
     Evaluacion,
+    MejoraDePerfil,
     Oferta,
     PerfilDeCv,
     Portal,
@@ -105,6 +106,10 @@ class Store:
         for tarea in self.tareas():
             if tarea["tipo"] == "evaluacion" and tarea["oferta_id"] == oferta_id and tarea["resultado"]:
                 return Oferta.model_validate(tarea["resultado"]["oferta"])
+            if tarea["tipo"] == "mejora":  # puede durar más que los resultados de la búsqueda
+                for elegida in tarea["ofertas"]:
+                    if elegida["oferta_id"] == oferta_id:
+                        return Oferta.model_validate(elegida["oferta"])
         if candidatura := self._buscar(self.candidaturas(), oferta_id):
             return Oferta.model_validate(candidatura["oferta"])
         raise Conflicto("La oferta ya no está disponible.")
@@ -352,12 +357,13 @@ class Store:
         solicitudes: list[tuple[str, str | None]],
         crear_cv: bool = False,
         aprobar: bool = True,
+        rehacer: bool = False,
     ) -> None:
         """Encola candidaturas, nuevas o repetidas, como pares (oferta, CV). O todas o ninguna.
 
         Sin CV usa el de la preparación anterior o, si es la primera, el de por defecto.
-        Con `crear_cv` usa uno adaptado a cada oferta, que se crea si no existe, y con
-        `aprobar` espera a que la persona lo revise.
+        Con `crear_cv` usa uno adaptado a cada oferta, que se crea si no existe o si se pide
+        `rehacer`, y con `aprobar` espera a que la persona lo revise.
         """
         with self._lock:
             if crear_cv and not self.docs.perfil():
@@ -369,7 +375,7 @@ class Store:
             for oferta_id, cv_id in reversed(solicitudes):
                 actual = self._buscar(candidaturas, oferta_id)
                 if crear_cv:
-                    cv = next((c for c in self.docs.cvs() if c["oferta"] == oferta_id), None)
+                    cv = next((c for c in self.docs.cvs() if c["oferta"] == oferta_id and not rehacer), None)
                 else:
                     if actual and cv_id is None and actual["cv"]:
                         cv_id = actual["cv"]["id"]
@@ -495,17 +501,19 @@ class Store:
         respuestas: list[Respuesta] | None = None,
         url: str | None = None,
         texto: str = "",
+        mejora: dict[str, Any] | None = None,
     ) -> None:
         """Encola una tarea. Repetirla conserva el resultado anterior hasta tener el nuevo.
 
-        Cada ronda de la entrevista repite la tarea con `respuestas` nuevas, que se acumulan.
+        Cada ronda de la entrevista o de la mejora repite la tarea con `respuestas` nuevas, que
+        se acumulan. `mejora` son los datos con los que empieza la segunda.
         """
         with self._lock:
             if tipo in ("revision", "perfil"):
                 oferta_id, cv_id = None, self.docs.cv(cv_id)["id"]
             else:
                 cv_id = None
-            if tipo in ("entrevista", "portales", "empresas"):
+            if tipo in ("entrevista", "mejora", "portales", "empresas"):
                 oferta_id = None
             if tipo == "evaluacion":
                 if url is None:
@@ -532,13 +540,15 @@ class Store:
                 tarea or respuestas or self.docs.cvs() or self.docs.perfil()
             ):
                 raise Conflicto("Responde a las primeras preguntas para empezar.")
+            if tipo == "mejora" and not (tarea or mejora):
+                raise Conflicto("No hay ninguna mejora de compatibilidad en curso.")
             if tarea:
                 tareas.remove(tarea)
             else:
-                tarea = {"id": uuid.uuid4().hex, **clave, "oferta": None, "resultado": None}
+                tarea = {"id": uuid.uuid4().hex, **clave, "oferta": None, "resultado": None, **(mejora or {})}
                 if oferta_id and tipo != "evaluacion":
                     tarea["oferta"] = self._oferta(oferta_id).model_dump(mode="json")
-            if tipo == "entrevista":
+            if tipo in ("entrevista", "mejora"):
                 nuevas = [r.model_dump() for r in respuestas or []]
                 tarea["respuestas"] = tarea.get("respuestas", []) + nuevas
             if tipo == "evaluacion":
@@ -616,6 +626,88 @@ class Store:
             tareas.remove(tarea)
             escribir_json(self.tasks_path, tareas)
 
+    # --- Mejora de la compatibilidad con una o varias ofertas --------------------
+
+    def _mejora(self) -> dict[str, Any] | None:
+        return next((t for t in self.tareas() if t["tipo"] == "mejora"), None)
+
+    def mejorar(self, ofertas: list[str], aplicar: bool, aprobar: bool) -> None:
+        """Encola la primera ronda y, antes, el análisis de las ofertas que aún no lo tengan."""
+        with self._lock:
+            if not self.docs.perfil():
+                raise Conflicto("Para mejorar la compatibilidad, completa antes tu perfil profesional.")
+            if self._mejora():
+                raise Conflicto("Ya hay una mejora de compatibilidad en curso. Termínala o descártala.")
+            elegidas = [
+                {"oferta_id": id_, "oferta": self._oferta(id_).model_dump(mode="json"), "inicial": None}
+                for id_ in dict.fromkeys(ofertas)
+            ]
+            con_analisis = {
+                t["oferta_id"]
+                for t in self.tareas()
+                if t["tipo"] == "analisis" and (t["resultado"] or t["estado"] in EN_TAREA)
+            }
+            for elegida in elegidas:
+                if elegida["oferta_id"] not in con_analisis:
+                    self.crear_tarea("analisis", elegida["oferta_id"])
+            datos = {"ofertas": elegidas, "aplicar": aplicar, "aprobar": aprobar}
+            self.crear_tarea("mejora", mejora=datos)
+
+    def _aceptar_mejora(self, tarea: dict[str, Any], mejora: MejoraDePerfil) -> dict[str, Any]:
+        """Ordena las ofertas como se pidieron y añade la compatibilidad de la que partía cada una."""
+        valoradas = {o.oferta_id: o for o in mejora.ofertas}
+        previas = {
+            t["oferta_id"]: t["resultado"]["compatibilidad_perfil"]
+            for t in self.tareas()
+            if t["tipo"] == "analisis" and t["resultado"]
+        }
+        ofertas = []
+        for elegida in tarea["ofertas"]:
+            valorada = valoradas.get(elegida["oferta_id"])
+            if valorada is None:
+                raise Conflicto("La IA no ha valorado todas las ofertas. Vuelve a intentarlo.")
+            if elegida["inicial"] is None:
+                previa = previas.get(elegida["oferta_id"])
+                elegida["inicial"] = valorada.compatibilidad if previa is None else previa
+            ofertas.append(valorada.model_dump() | {"inicial": elegida["inicial"]})
+        return mejora.model_dump() | {"ofertas": ofertas}
+
+    def terminar_mejora(self, ofertas: list[str]) -> None:
+        """Guarda el borrador como perfil y crea un CV nuevo para cada una de `ofertas`."""
+        with self._lock:
+            mejora = self._mejora()
+            if mejora is None:
+                raise Conflicto("No hay ninguna mejora de compatibilidad en curso.")
+            if mejora["estado"] in EN_TAREA:
+                raise Conflicto("Espera a que la IA termine esta ronda.")
+            if not mejora["resultado"]:
+                raise Conflicto("Todavía no hay un borrador que guardar.")
+            ofertas = list(dict.fromkeys(ofertas))
+            if not set(ofertas) <= {o["oferta_id"] for o in mejora["ofertas"]}:
+                raise Conflicto("Una de las ofertas no forma parte de esta mejora.")
+            # Se comprueba antes de guardar nada: un CV a medias usaría el perfil anterior.
+            if any(
+                t["tipo"] == "cv" and t["oferta_id"] in ofertas and t["estado"] in EN_TAREA
+                for t in self.tareas()
+            ):
+                raise Conflicto("Ya se está creando un CV para una de las ofertas. Espera a que termine.")
+            if ofertas and mejora["aplicar"]:
+                self.preparar([(o, None) for o in ofertas], True, mejora["aprobar"], rehacer=True)
+            else:
+                for oferta_id in ofertas:
+                    self.crear_tarea("cv", oferta_id)
+            self.docs.sustituir_perfil(mejora["resultado"]["perfil"])
+            escribir_json(self.tasks_path, [t for t in self.tareas() if t["tipo"] != "mejora"])
+
+    def descartar_mejora(self) -> None:
+        with self._lock:
+            mejora = self._mejora()
+            if mejora is None:
+                raise Conflicto("No hay ninguna mejora de compatibilidad en curso.")
+            if mejora["estado"] == "en_curso":
+                raise Conflicto("Espera a que la IA termine esta ronda.")
+            escribir_json(self.tasks_path, [t for t in self.tareas() if t["tipo"] != "mejora"])
+
     def _comparar_buenas_ofertas(self) -> None:
         if not self.docs.cvs() and not self.docs.perfil():
             return
@@ -660,6 +752,9 @@ class Store:
 
         if tarea["tipo"] == "perfil":
             return PerfilDeCv.model_validate(resultado).model_dump()
+
+        if tarea["tipo"] == "mejora":
+            return self._aceptar_mejora(tarea, MejoraDePerfil.model_validate(resultado))
 
         if tarea["tipo"] == "entrevista":
             return Entrevista.model_validate(resultado).model_dump()
