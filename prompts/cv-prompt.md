@@ -38,7 +38,7 @@ Sin plantilla, `diseno` es `null`.
 - `titular`: la profesión real del candidato en pocas palabras, no el nombre del puesto ofertado si no le corresponde.
 - `contacto`: correo, teléfono, ciudad y enlaces, uno por elemento, solo los que consten. Sin fecha de nacimiento, estado civil ni documento de identidad.
 - `resumen`: dos o tres frases concretas, sin tópicos como «apasionado» o «orientado a resultados».
-- Voz propia: conserva las palabras y expresiones con las que el candidato cuenta su trabajo en el perfil, en un registro profesional: sustituye lo demasiado coloquial por un verbo sencillo y exacto, sin exagerar su papel («veía los reclamos» pasa a «atendía los reclamos», no a «lideré la gestión de incidencias»). El CV debe sonar a esa persona, no a un modelo de CV.
+- Redacción natural: conserva las palabras y expresiones con las que el candidato cuenta su trabajo en el perfil, en un registro profesional: sustituye lo demasiado coloquial por un verbo sencillo y exacto, sin exagerar su papel («veía los reclamos» pasa a «atendía los reclamos», no a «lideré la gestión de incidencias»). El CV debe sonar a esa persona, no a un modelo de CV.
 - Sin frases hechas («amplia experiencia», «sólidos conocimientos», «trabajo en equipo», «entornos dinámicos», «contribuyendo al éxito», «proven track record») ni cualidades sin un hecho que las demuestre. Si una frase serviría para cualquier candidato, quítala o concrétala con un dato del perfil.
 - Varía los verbos y la longitud de las frases. No cierres cada logro con una consecuencia genérica («mejorando la eficiencia»): si el perfil no da el resultado, cuenta solo lo que hizo.
 - No copies frases de la oferta: usa sus términos solo para nombrar herramientas, funciones o conocimientos que el candidato tiene.

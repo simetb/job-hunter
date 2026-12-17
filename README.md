@@ -101,6 +101,8 @@ Solo se añade lo que respondes: no se inventa experiencia para llegar a un porc
 
 Las tareas las ejecuta `runner/agente.py tarea` con el proveedor elegido, de una en una. La IA devuelve el contenido del CV como JSON y el backend lo maqueta en PDF con WeasyPrint. Los prompts están en `prompts/{analisis,evaluacion,revision,cv,perfil,mejora,entrevista,portales,empresas}-prompt.md`.
 
+**Redacción natural.** Los CV evitan las frases hechas, usan palabras parecidas a las de tu perfil en tono profesional y no copian frases de la oferta. Se aplica siempre; las instrucciones están en `prompts/cv-prompt.md`.
+
 **Revisa cada CV generado antes de enviarlo.** El prompt prohíbe añadir experiencia que no conste y la aplicación muestra avisos, pero no hay comprobación automática de que cada frase sea cierta.
 
 ## Propuestas
