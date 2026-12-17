@@ -253,13 +253,15 @@ def _registro_claude(evento: dict) -> Iterator[str]:
     if tipo not in ("assistant", "user") or not isinstance(contenido, list):
         return
     for parte in contenido:
+        if not isinstance(parte, dict):  # texto suelto
+            continue
         clase, nombre, datos = parte.get("type"), parte.get("name", ""), parte.get("input") or {}
         if tipo == "user":
             if clase == "tool_result":
                 texto = parte.get("content") or ""
                 if isinstance(texto, list):
-                    texto = " ".join(t.get("text") or "" for t in texto)
-                if _AVISO.match(texto):
+                    texto = " ".join(t if isinstance(t, str) else t.get("text") or "" for t in texto)
+                if _AVISO.match(str(texto)):
                     yield f"[aviso] {_corta(texto)}"
         elif clase == "text":
             yield from _parrafos(parte["text"])

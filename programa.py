@@ -35,7 +35,8 @@ def carpeta_del_usuario() -> Path:
 
 CASA = carpeta_del_usuario()
 PUERTO = int(os.environ.get("JOB_HUNTER_PUERTO") or 3000)
-URL = f"http://localhost:{PUERTO}"
+URL = f"http://jobhunter.localhost:{PUERTO}"  # la que se abre en el navegador
+LOCAL = f"http://127.0.0.1:{PUERTO}"
 # `sistema` lee estas rutas al importarse, aquí y en los procesos hijos.
 os.environ["JOB_HUNTER_DATA_DIR"] = str(CASA / "data")
 os.environ["JOB_HUNTER_RUNTIME_DIR"] = str(CASA / "runtime")
@@ -100,9 +101,9 @@ def abrir(navegador: bool = True) -> None:
         if REGISTRO.exists() and REGISTRO.stat().st_size > MAX_REGISTRO:
             REGISTRO.replace(REGISTRO.with_suffix(".anterior.log"))
         proceso = lanzar_aparte([str(python), str(ROOT / "programa.py"), "servir"], REGISTRO)
-        if not esperar(lambda: proceso.poll() is not None or responde(URL), 60) or proceso.poll() is not None:
+        if not esperar(lambda: proceso.poll() is not None or responde(LOCAL), 60) or proceso.poll() is not None:
             raise ErrorDeArranque(f"Job Hunter no ha podido arrancar. El motivo está en {REGISTRO}")
-    elif not esperar(lambda: responde(URL), 30):
+    elif not esperar(lambda: responde(LOCAL), 30):
         raise ErrorDeArranque(f"Job Hunter está en marcha, pero no responde en {URL}. Revisa {REGISTRO}")
     print(f"Job Hunter disponible en {URL}")
     if navegador:

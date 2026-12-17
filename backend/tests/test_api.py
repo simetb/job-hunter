@@ -1041,6 +1041,11 @@ def test_la_web_se_sirve_con_las_cabeceras_de_nginx(tmp_path):
     assert api.get("/api/health", headers={"Origin": "http://localhost:3000"}).status_code == 403
     assert api.get("/api/health", headers={"Origin": "http://localhost:4321"}).status_code == 200
     assert api.get("/", headers={"Host": "otra.web"}).status_code == 400
+    propia = {"Host": "jobhunter.localhost:4321", "Origin": "http://jobhunter.localhost:4321"}
+    assert api.get("/api/health", headers=propia).status_code == 200
+    for ajena in ("http://otra.localhost:4321", "http://jobhunter.localhost:3000", "http://jobhunter.localhost.web:4321"):
+        assert api.get("/api/health", headers={"Origin": ajena}).status_code == 403
+    assert api.get("/api/health", headers={"Host": "otra.localhost:4321"}).status_code == 400
 
 
 def test_las_letras_del_cv_van_con_la_aplicacion():

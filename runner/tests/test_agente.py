@@ -478,3 +478,12 @@ def test_codex_instalado_con_npm_en_windows(tmp_path, monkeypatch):
     ejecutable.parent.mkdir(parents=True)
     ejecutable.touch()
     assert cli.localizar("codex") == str(ejecutable)
+
+
+def test_el_registro_admite_texto_suelto_en_los_eventos():
+    sys.path.insert(0, str(ROOT / "runner"))
+    import cli
+
+    contenido = ["texto", {"type": "tool_result", "content": ["Error: sin conexión", {"type": "image"}]}]
+    evento = {"type": "user", "message": {"content": contenido}}
+    assert list(cli._registro_claude(evento)) == ["[aviso] Error: sin conexión "]

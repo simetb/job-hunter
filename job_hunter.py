@@ -19,7 +19,8 @@ sys.path.insert(0, str(ROOT / "runner"))
 from arranque import ErrorDeArranque, esperar, lanzar_aparte, preparar_token, python_con, responde  # noqa: E402
 from sistema import DATA, PARADA, RUNTIME, ejecutor_en_marcha, es_root, salida_utf8  # noqa: E402
 
-URL = "http://localhost:3000"
+URL = "http://jobhunter.localhost:3000"  # la que se abre en el navegador
+LOCAL = "http://127.0.0.1:3000"
 REGISTRO = RUNTIME / "worker.log"
 
 
@@ -52,7 +53,7 @@ def iniciar() -> None:
     python = python_con(ROOT / "runner" / "requirements.txt")
     compose("up", "--build", "--detach")
     print("Esperando al backend…")
-    if not esperar(lambda: responde(URL), 60):
+    if not esperar(lambda: responde(LOCAL), 60):
         raise ErrorDeArranque("El backend no responde. Revisa: docker compose logs")
     lanzar_ejecutor(python)
     print(f"\nJob Hunter disponible en {URL}")

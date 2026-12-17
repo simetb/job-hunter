@@ -25,6 +25,8 @@ from .models import (
 )
 from .store import Store
 
+# Los navegadores llevan cualquier nombre acabado en .localhost a este equipo, sin configurar nada.
+ANFITRIONES = ("jobhunter.localhost", "localhost", "127.0.0.1")
 MAX_CV_BYTES = 10 * 1024 * 1024
 
 Linea = Annotated[str, StringConstraints(max_length=4000)]
@@ -112,7 +114,7 @@ def create_app(data_dir: Path, token: str, puerto: int = 3000) -> FastAPI:
     if len(token) < 32:
         raise RuntimeError("Falta el token del ejecutor; arranca la aplicación con su orden de inicio")
 
-    origenes = {f"http://localhost:{puerto}", f"http://127.0.0.1:{puerto}"}
+    origenes = {f"http://{anfitrion}:{puerto}" for anfitrion in ANFITRIONES}
 
     app = FastAPI(title="Job Hunter", docs_url=None, redoc_url=None, openapi_url=None)
     store = Store(data_dir)
@@ -126,7 +128,7 @@ def create_app(data_dir: Path, token: str, puerto: int = 3000) -> FastAPI:
         return await call_next(request)
 
     # Impide ataques de DNS rebinding.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(ANFITRIONES))
 
     @app.exception_handler(Conflicto)
     async def conflicto(_: Request, exc: Conflicto) -> JSONResponse:

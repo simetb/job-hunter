@@ -234,7 +234,10 @@ if "--chrome" in sys.argv:
         permitidas = ",".join(cli.CHROME + h for h in ("tabs_context_mcp", "tabs_create_mcp", "navigate", "get_page_text"))
         extra = ["--safe-mode", "--chrome", "--tools", "ToolSearch", "--allowedTools", permitidas]
         prompt = "Con las herramientas de Chrome, abre https://example.com en una pestaña nueva y devuelve el título de la página. Si no puedes, explica el motivo en `error`."
-        return cli.lanzar("claude", prompt, esquema, carpeta, extra, MODELOS["claude"])
+        try:
+            return cli.lanzar("claude", prompt, esquema, carpeta, extra, MODELOS["claude"])
+        finally:
+            shutil.copy(carpeta / "events.jsonl", RESULTADOS / "eventos-chrome.jsonl")
 
 
 shutil.rmtree(TRABAJO, ignore_errors=True)

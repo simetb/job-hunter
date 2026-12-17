@@ -213,13 +213,16 @@ export function Resultados({
         </>
       ) : (
         !datos.error && (
-          <p className="text-tenue mt-4 max-w-prose text-sm leading-relaxed">
-            {datos.aplicadas > 0
-              ? 'Todas las ofertas de la última búsqueda tienen ya una propuesta.'
-              : haBuscado
-              ? 'La última búsqueda no encontró ofertas que cumplan tus preferencias. El registro de ejecución explica los descartes.'
-              : 'Todavía no hay ofertas. Revisa la configuración y pulsa «Buscar empleo».'}
-          </p>
+          <div className="mt-10 flex flex-col items-center gap-5 text-center">
+            <img src="/mascota.png" alt="" width={320} height={320} className="size-32" />
+            <p className="text-tenue max-w-prose text-sm leading-relaxed">
+              {datos.aplicadas > 0
+                ? 'Todas las ofertas de la última búsqueda tienen ya una propuesta.'
+                : haBuscado
+                ? 'La última búsqueda no encontró ofertas que cumplan tus preferencias. El registro de ejecución explica los descartes.'
+                : 'Todavía no hay ofertas. Revisa la configuración y pulsa «Buscar empleo».'}
+            </p>
+          </div>
         )
       )}
     </section>

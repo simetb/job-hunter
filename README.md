@@ -1,8 +1,10 @@
+<img src="marca/job_hunter_logo.png" alt="Job Hunter" width="420">
+
 # Job Hunter
 
 PoC que busca empleo en LinkedIn y en los portales que elijas con la CLI de IA que ya tienes instalada (Claude Code o Codex) y muestra las ofertas en una web local.
 
-Hay dos formas de usarlo, con las mismas funciones y en la misma dirección, http://localhost:3000. No pueden estar abiertas a la vez.
+Hay dos formas de usarlo, con las mismas funciones y en la misma dirección, http://jobhunter.localhost:3000. Es una dirección de tu propio equipo: los navegadores actuales la reconocen sin configurar nada. Si el tuyo no la abre, usa http://localhost:3000. No pueden estar abiertas a la vez.
 
 | | Sin Docker | Con Docker |
 |---|---|---|
@@ -18,7 +20,7 @@ Hay dos formas de usarlo, con las mismas funciones y en la misma dirección, htt
 - Sin Docker: Pango, que maqueta los CV (`libpango-1.0-0`, `libpangoft2-1.0-0` y `libharfbuzz-subset0` en Debian; `pango` en Arch), y la web compilada: `cd frontend && npm ci && npm run build`.
 - Con Docker: Docker con Compose.
 
-El primer arranque instala las dependencias de Python en un entorno propio. Comprobado en Linux. En Windows 11 se han comprobado las CLI, la lectura de PDF y la cancelación; el programa completo, todavía no. En macOS no se ha probado nada.
+El primer arranque instala las dependencias de Python en un entorno propio. Comprobado en Linux y, sin Docker, en Windows 11; allí falta confirmar la preparación de propuestas en Chrome. En macOS no se ha probado nada.
 
 ## Datos de la versión sin Docker
 

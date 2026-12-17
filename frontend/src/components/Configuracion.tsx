@@ -113,8 +113,10 @@ export function Configuracion({
     >
       <div className="relative space-y-6 p-5 sm:p-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         <header>
-          <h1 className="text-xl font-semibold">Job Hunter</h1>
-          <h2 className="text-tenue mt-1 text-sm">Configuración de la búsqueda</h2>
+          <h1>
+            <img src="/logo.png" alt="Job Hunter" width={553} height={176} className="h-14 w-auto" />
+          </h1>
+          <h2 className="text-tenue mt-3 text-sm">Configuración de la búsqueda</h2>
         </header>
 
         <Opciones
