@@ -79,7 +79,8 @@ def ejecutor(tmp_path):
     assert esperar(lambda: (tmp_path / "pid").exists() and (tmp_path / "pid").read_text())
     hijo = int((tmp_path / "pid").read_text())
     yield proceso, hijo, recibido, estado, (orden, entorno)
-    proceso.kill()
+    proceso.terminate()  # ordenada: cierra también el agente y sus hijos
+    proceso.wait(timeout=20)
     servidor.shutdown()
 
 
