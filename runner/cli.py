@@ -94,8 +94,8 @@ def diagnostico() -> dict[str, Any]:
 
 
 def comprobar_modelo(modelo: str) -> str:
-    """Vacío: el predeterminado de la CLI."""
-    if modelo and not re.fullmatch(r"[A-Za-z0-9][\[\]A-Za-z0-9._-]{0,79}", modelo):
+    """Vacío: el predeterminado de la CLI o de la IA externa."""
+    if modelo and not re.fullmatch(r"[A-Za-z0-9@][\[\]A-Za-z0-9._:/@-]{0,119}", modelo):
         raise Fallo("Nombre de modelo no válido.")
     return modelo
 

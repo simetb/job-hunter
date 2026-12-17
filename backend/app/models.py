@@ -20,7 +20,7 @@ from pydantic import (
     model_validator,
 )
 
-Proveedor = Literal["claude", "codex"]
+Proveedor = Literal["claude", "codex", "api"]  # api: una IA externa
 Modalidad = Literal["remoto", "hibrido", "presencial"]
 Nivel = Literal["practicas", "junior", "mid-level", "senior", "lead"]
 Texto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -117,6 +117,10 @@ Empresas = Annotated[list[Empresa], Field(max_length=30), AfterValidator(empresa
 Modelo = Annotated[str, StringConstraints(pattern=r"^([A-Za-z0-9][A-Za-z0-9._\[\]-]{0,79})?$")]
 
 
+# Los servicios externos usan nombres como «proveedor/modelo:variante». Vacío: el de la conexión.
+ModeloApi = Annotated[str, StringConstraints(pattern=r"^([A-Za-z0-9@][A-Za-z0-9._:/@\[\]-]{0,119})?$")]
+
+
 class ModelosClaude(BaseModel):
     """Modelo para cada uso. Los valores por defecto son los recomendados."""
 
@@ -136,11 +140,20 @@ class ModelosCodex(BaseModel):
     cv: Modelo = "gpt-6.3-astra"
 
 
+class ModelosApi(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    busqueda: ModeloApi = ""
+    analisis: ModeloApi = ""
+    cv: ModeloApi = ""
+
+
 class Modelos(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     claude: ModelosClaude = ModelosClaude()
     codex: ModelosCodex = ModelosCodex()
+    api: ModelosApi = ModelosApi()
 
 
 TipoBusqueda = Literal["ofertas", "publicaciones"]
@@ -333,7 +346,7 @@ class Preparacion(BaseModel):
     pendientes: list[TextoIA]
 
 
-TipoTarea = Literal["analisis", "revision", "cv", "entrevista", "perfil", "mejora", "portales", "empresas", "evaluacion", "diagnostico", "chrome"]
+TipoTarea = Literal["analisis", "revision", "cv", "entrevista", "perfil", "mejora", "portales", "empresas", "evaluacion", "diagnostico", "chrome", "conexion"]
 MAX_PERFIL = 200_000
 
 
@@ -406,7 +419,39 @@ class Diagnostico(BaseModel):
     """Lo que hay instalado en el equipo. Lo comprueba el ejecutor, sin IA."""
 
     sistema: Literal["linux", "windows", "macos"]
-    agentes: dict[Proveedor, Agente]
+    agentes: dict[Literal["claude", "codex"], Agente]
+
+
+def direccion_de_api(valor: str) -> str:
+    """Dirección base de la API. Sin cifrar, solo en este equipo: viajan la clave y el perfil."""
+    valor = valor.strip().rstrip("/").removesuffix("/chat/completions").rstrip("/")
+    try:
+        partes = urlsplit(valor)
+        _ = partes.port
+    except ValueError as exc:
+        raise ValueError("no es una dirección válida") from exc
+    if not partes.hostname or partes.username or partes.query or partes.fragment or re.search(r"\s", valor):
+        raise ValueError("no es una dirección válida, como https://api.openai.com/v1")
+    local = partes.hostname in ("localhost", "127.0.0.1", "::1")
+    if partes.scheme != "https" and not (partes.scheme == "http" and local):
+        raise ValueError("debe empezar por https://, salvo si el modelo está en este equipo")
+    return valor
+
+
+class ConexionApi(BaseModel):
+    """IA externa con una API compatible con la de OpenAI."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    direccion: Annotated[str, Field(max_length=300), AfterValidator(direccion_de_api)]
+    modelo: Annotated[ModeloApi, Field(min_length=1)]
+    # Nula: conservar la guardada. Solo caracteres que admite una cabecera.
+    clave: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[!-~]{0,500}$")] | None = None
+
+
+class ConexionProbada(BaseModel):
+    modelo: str
+    herramientas: bool  # sin ellas no puede consultar la web
 
 
 class ChromeConectado(BaseModel):

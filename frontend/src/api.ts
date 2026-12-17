@@ -1,6 +1,7 @@
 import type {
   Cv,
   Empresa,
+  IaExterna,
   EstadoBusqueda,
   EstadoManual,
   NuevaTarea,
@@ -10,6 +11,7 @@ import type {
   Portal,
   Preferences,
   Propuesta,
+  Proveedor,
   Resultados,
   Tarea,
 } from './types'
@@ -62,6 +64,13 @@ export const api = {
   guardarPreferencias: (prefs: Preferences) => pedir<Preferences>('preferences', json('PUT', prefs)),
   guardarPortales: (portales: Portal[]) => pedir<Preferences>('preferences/portales', json('PUT', { portales })),
   guardarEmpresas: (empresas: Empresa[]) => pedir<Preferences>('preferences/empresas', json('PUT', { empresas })),
+  guardarProveedor: (proveedor: Proveedor) =>
+    pedir<Preferences>('preferences/proveedor', json('PUT', { proveedor })),
+  iaExterna: () => pedir<IaExterna | null>('external-ai'),
+  /** Con `clave` nula se conserva la guardada, si la dirección no cambia. */
+  guardarIaExterna: (datos: { direccion: string; modelo: string; clave: string | null }) =>
+    pedir<IaExterna>('external-ai', json('PUT', datos)),
+  quitarIaExterna: () => pedir<null>('external-ai', { method: 'DELETE' }),
   cvs: () => pedir<Cv[]>('cvs'),
   subirCv: (archivo: File) => pedir<Cv[]>('cvs', pdf('POST', archivo)),
   plantilla: () => pedir<Plantilla | null>('template'),

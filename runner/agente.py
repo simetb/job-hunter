@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Ejecuta un trabajo con la CLI de IA indicada. Lo lanza `worker.py`, en un proceso aparte.
+"""Ejecuta un trabajo con la IA indicada: `claude`, `codex` o `api`, la externa. Lo lanza `worker.py`, en un proceso aparte.
 
-    agente.py buscar claude|codex [modelo]             genera data/results.json
-    agente.py tarea claude|codex <id> [modelo]         tarea de data/tasks.json
+    agente.py buscar <ia> [modelo]                     genera data/results.json
+    agente.py tarea <ia> <id> [modelo]                 tarea de data/tasks.json
     agente.py candidatura <id de la oferta> [modelo]   propuesta de data/applications.json
 
 Escribe el progreso en stdout. Si falla, la última línea es "ERROR: motivo" y el código de salida es
@@ -19,10 +19,12 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import api
 import cli
 import pdf
 from cli import Fallo
 from sistema import DATA, ROOT, RUNTIME, salida_utf8
+from web import Web
 
 PROMPTS = ROOT / "prompts"
 ESQUEMAS = ROOT / "runner"
@@ -88,6 +90,11 @@ def preparar(nombre: str) -> Path:
     return run_dir
 
 
+def motor(proveedor: str) -> Any:
+    """Módulo que ejecuta esa IA: los dos tienen las mismas funciones."""
+    return api if proveedor == "api" else cli
+
+
 def error_de_la_ia(salida: dict) -> str:
     """El campo `error` de la respuesta, o nada. A veces la IA escribe el nulo como texto («{{null}}»)."""
     error = cli.una_linea(salida.get("error") or "")
@@ -99,7 +106,8 @@ def error_de_la_ia(salida: dict) -> str:
 
 def buscar(proveedor: str, modelo: str = "") -> None:
     """Si falla, results.json queda intacto."""
-    cli.comprobar(proveedor)
+    ia = motor(proveedor)
+    ia.comprobar(proveedor)
     cli.comprobar_modelo(modelo)
     prefs = leer("preferences.json", None)
     if not isinstance(prefs, dict):
@@ -129,12 +137,19 @@ def buscar(proveedor: str, modelo: str = "") -> None:
         dominios |= {e["web"] for e in prefs.get("empresas") or [] if isinstance(e, dict) and e.get("web")}
     if "publicaciones" in tipos:  # son de LinkedIn, aunque no se busquen ofertas en ese portal
         dominios.add(LINKEDIN)
-    web = cli.web_limitada(proveedor, sorted(dominios))
-    salida = cli.lanzar(proveedor, prompt, ESQUEMAS / "results.schema.json", run_dir, web, modelo)
+    web = ia.web_limitada(proveedor, sorted(dominios))
+    salida = ia.lanzar(proveedor, prompt, ESQUEMAS / "results.schema.json", run_dir, web, modelo)
 
     if not isinstance(salida, dict) or not isinstance(salida.get("ofertas"), list):
         raise Fallo(SIN_FORMATO.format(proveedor))
     ofertas = salida["ofertas"]
+    if isinstance(web, Web):
+        reales = [o for o in ofertas if web.ha_visto(str(o.get("url")))]
+        if len(reales) < len(ofertas):
+            print(f"[aviso] Ofertas descartadas porque su enlace no estaba en ninguna página: {len(ofertas) - len(reales)}")
+            if not reales:
+                raise Fallo("El modelo no devolvió ninguna oferta con un enlace real. Prueba con otro más capaz.")
+        ofertas = reales
     print(f"[resumen] {cli.una_linea(salida.get('resumen') or '')}")
     if error := error_de_la_ia(salida):
         if not ofertas:
@@ -237,8 +252,12 @@ def tarea(proveedor: str, tarea_id: str = "", modelo: str = "") -> None:
     if tipo == "diagnostico":  # no usa ninguna IA
         print(f"RESULTADO: {compacto(cli.diagnostico())}")
         return
-    cli.comprobar(proveedor)
+    ia = motor(proveedor)
+    ia.comprobar(proveedor)
     cli.comprobar_modelo(modelo)
+    if tipo == "conexion":
+        print(f"RESULTADO: {compacto(api.probar())}")
+        return
     if tipo == "chrome":
         comprobar_chrome(modelo)
         return
@@ -281,20 +300,20 @@ def tarea(proveedor: str, tarea_id: str = "", modelo: str = "") -> None:
         esquema.write_text(json.dumps(completo, ensure_ascii=False), "utf-8")
 
     # Consultan la web el análisis y la evaluación, para leer la oferta, y las recomendaciones.
-    extra = cli.sin_web(proveedor)
+    extra = ia.sin_web(proveedor)
     if tipo in ("analisis", "evaluacion"):
         enlace = re.match(r"https://(?:www\.)?([^/:?#]+)", (datos.get("oferta") or {}).get("url") or "")
         if not enlace:
             raise Fallo("La oferta no tiene un enlace válido.")
         host = enlace[1]
         # La misma oferta se puede leer en la web de cualquier país.
-        web = cli.web_limitada(proveedor, [LINKEDIN if host.endswith(f".{LINKEDIN}") else host])
+        web = ia.web_limitada(proveedor, [LINKEDIN if host.endswith(f".{LINKEDIN}") else host])
         if not datos.get("texto"):  # con el texto pegado no hace falta abrir nada
             extra = web
     elif tipo in RECOMENDAR:
-        extra = cli.web_abierta(proveedor)
+        extra = ia.web_abierta(proveedor)
 
-    salida = cli.lanzar(proveedor, prompt, esquema, run_dir, extra, modelo, imagenes)
+    salida = ia.lanzar(proveedor, prompt, esquema, run_dir, extra, modelo, imagenes)
     if not isinstance(salida, dict):
         raise Fallo(SIN_FORMATO.format(proveedor))
     if error := error_de_la_ia(salida):

@@ -15,11 +15,13 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .archivos import Conflicto
 from .models import (
     MAX_PERFIL,
+    ConexionApi,
     Empresas,
     EstadoManual,
     Portales,
     PreferenciasGuardadas,
     Preferences,
+    Proveedor,
     Respuesta,
     TipoTarea,
     url_copiada,
@@ -55,6 +57,10 @@ class NuevaCandidatura(BaseModel):
 
 class SeleccionPortales(BaseModel):
     portales: Portales
+
+
+class SeleccionProveedor(BaseModel):
+    proveedor: Proveedor
 
 
 class SeleccionEmpresas(BaseModel):
@@ -180,6 +186,23 @@ def create_app(
     @app.put("/api/preferences/empresas")
     def guardar_empresas(datos: SeleccionEmpresas) -> PreferenciasGuardadas:
         return store.guardar_empresas(datos.empresas)
+
+    @app.put("/api/preferences/proveedor")
+    def guardar_proveedor(datos: SeleccionProveedor) -> PreferenciasGuardadas:
+        return store.guardar_proveedor(datos.proveedor)
+
+    @app.get("/api/external-ai")
+    def ia_externa() -> dict[str, Any] | None:
+        return store.ia_externa()
+
+    @app.put("/api/external-ai")
+    def guardar_ia_externa(datos: ConexionApi) -> dict[str, Any] | None:
+        store.guardar_ia_externa(datos)
+        return store.ia_externa()
+
+    @app.delete("/api/external-ai")
+    def quitar_ia_externa() -> None:
+        store.quitar_ia_externa()
 
     @app.get("/api/cvs")
     def cvs() -> list[dict[str, Any]]:

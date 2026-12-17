@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, mensaje } from '../api'
 import { MODALIDADES, NIVELES, PROVEEDORES, TIPOS_BUSQUEDA, type Cv, type Preferences } from '../types'
 import { ListaTexto } from './ListaTexto'
@@ -50,6 +50,8 @@ export function Configuracion({
   const [editadas, setPrefs] = useState(inicial)
   // Los portales y las empresas se cambian en «Ajustes», que los guarda por su cuenta.
   const prefs = { ...editadas, portales: inicial.portales, empresas: inicial.empresas }
+  // La IA también se elige en «Primeros pasos», que la guarda por su cuenta.
+  useEffect(() => setPrefs((actual) => ({ ...actual, proveedor_ia: inicial.proveedor_ia })), [inicial.proveedor_ia])
   const [ocupado, setOcupado] = useState(false)
   const [aviso, setAviso] = useState<{ texto: string; error: boolean } | null>(null)
 
@@ -120,12 +122,21 @@ export function Configuracion({
         </header>
 
         <Opciones
-          etiqueta="Agente de IA"
+          etiqueta="IA"
           unica
           opciones={PROVEEDORES}
           valores={[prefs.proveedor_ia]}
           onChange={([proveedor_ia]) => cambiar({ proveedor_ia })}
         />
+        {prefs.proveedor_ia === 'api' && (
+          <button
+            type="button"
+            onClick={onAjustes}
+            className="hover:text-acento block text-sm underline underline-offset-4"
+          >
+            Configurar la IA externa
+          </button>
+        )}
         <SelectorModelos
           proveedor={prefs.proveedor_ia}
           modelos={prefs.modelos}
@@ -155,9 +166,9 @@ export function Configuracion({
               ? 'Las publicaciones son vacantes anunciadas en el muro de empresas y reclutadores.'
               : 'Anuncios publicados en los portales de empleo seleccionados.'}
           </p>
-          {conPublicaciones && prefs.proveedor_ia === 'claude' && (
+          {conPublicaciones && prefs.proveedor_ia !== 'codex' && (
             <p className="text-tenue mt-1.5 text-sm">
-              Claude Code localiza pocas publicaciones. Para este tipo de búsqueda se recomienda Codex.
+              {PROVEEDORES[prefs.proveedor_ia]} localiza pocas publicaciones. Para este tipo de búsqueda se recomienda Codex.
             </p>
           )}
         </div>

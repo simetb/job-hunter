@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, mensaje } from './api'
 import { Ajustes } from './components/Ajustes'
+import { ConexionIa } from './components/ConexionIa'
 import { Configuracion } from './components/Configuracion'
 import { Empresas } from './components/Empresas'
 import { Evaluar } from './components/Evaluar'
@@ -237,6 +238,7 @@ export default function App() {
               tienePerfil={!!perfil}
               totalCvs={cvs.length}
               onTarea={crearTarea}
+              onProveedor={(proveedor) => actuar(api.guardarProveedor(proveedor), setPrefs)}
               onDocumentos={() => ver('documentos')}
               onResultados={() => ver('resultados')}
             />
@@ -281,6 +283,12 @@ export default function App() {
           )}
           {vista === 'ajustes' && prefs && (
             <div className="space-y-14">
+              <section aria-labelledby="titulo-ia" className="space-y-3">
+                <h2 id="titulo-ia" className="font-semibold">
+                  IA externa
+                </h2>
+                <ConexionIa tareas={tareas} onTarea={crearTarea} />
+              </section>
               <Ajustes
                 prefs={prefs}
                 escaneo={escaneo}
@@ -299,7 +307,7 @@ export default function App() {
                   Instalación
                 </h2>
                 <p className="text-tenue max-w-prose text-sm leading-relaxed">
-                  Comprueba los agentes de IA instalados, sus sesiones y la conexión con Chrome.
+                  Elige la IA que se utiliza y comprueba su conexión y la de Chrome.
                 </p>
                 <button onClick={() => ver('inicio')} className="boton">
                   Comprobar la instalación

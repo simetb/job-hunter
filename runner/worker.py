@@ -21,7 +21,7 @@ from sistema import CANDADO, PARADA, ROOT, RUNTIME, bloquear, es_root, grupo_pro
 AGENTE = [sys.executable, str(ROOT / "runner" / "agente.py")]
 API = os.environ.get("JOB_HUNTER_API", "http://127.0.0.1:3000/api/runner")
 TIMEOUT_S = int(os.environ.get("JOB_HUNTER_TIMEOUT", "1800"))
-PROVEEDORES = ("claude", "codex")
+PROVEEDORES = ("claude", "codex", "api")
 INTERVALO_S = 2
 MARCA_FILTRANDO = "FASE: FILTRANDO"
 MARCA_RESULTADO = "RESULTADO: "
@@ -101,7 +101,7 @@ def comprobar_parada() -> None:
 def orden(trabajo: dict) -> list[str]:
     """Traduce un trabajo a una de las órdenes permitidas."""
     modelo = trabajo["modelo"]
-    if not re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9._\[\]-]{0,79})?", modelo):
+    if not re.fullmatch(r"([A-Za-z0-9@][A-Za-z0-9._:/@\[\]-]{0,119})?", modelo):
         raise ValueError("Modelo no admitido")
     if trabajo["tipo"] == "busqueda" and trabajo["proveedor"] in PROVEEDORES:
         return [*AGENTE, "buscar", trabajo["proveedor"], modelo]

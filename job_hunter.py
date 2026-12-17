@@ -47,7 +47,7 @@ def iniciar() -> None:
     if not shutil.which("docker"):
         raise ErrorDeArranque("Falta Docker en el sistema.")
     if not shutil.which("claude") and not shutil.which("codex"):
-        print("Aviso: no se encuentra ni 'claude' ni 'codex'; las búsquedas fallarán.", file=sys.stderr)
+        print("Aviso: no se encuentra ni 'claude' ni 'codex'. Necesitarás una IA externa por API.", file=sys.stderr)
     DATA.mkdir(exist_ok=True)
     preparar_token()
     python = python_con(ROOT / "runner" / "requirements.txt")

@@ -1,4 +1,7 @@
-export type Proveedor = 'claude' | 'codex'
+/** `api`: una IA externa con una API compatible con la de OpenAI. */
+export type Proveedor = 'claude' | 'codex' | 'api'
+/** Los que se instalan en el equipo. */
+export type Agente = Exclude<Proveedor, 'api'>
 export type Modalidad = 'remoto' | 'hibrido' | 'presencial'
 export type Nivel = 'practicas' | 'junior' | 'mid-level' | 'senior' | 'lead'
 
@@ -8,6 +11,8 @@ export type Uso = 'busqueda' | 'analisis' | 'cv' | 'propuesta'
 export interface Modelos {
   claude: Record<Uso, string>
   codex: Record<Exclude<Uso, 'propuesta'>, string>
+  /** Vacío: el de la conexión. */
+  api: Record<Exclude<Uso, 'propuesta'>, string>
 }
 
 /** Anuncios de los portales o mensajes del muro de empresas y reclutadores en LinkedIn. */
@@ -258,9 +263,16 @@ export type TareaEntrevista = TareaBase<'entrevista', Ronda>
 export interface Diagnostico {
   sistema: 'linux' | 'windows' | 'macos'
   /** `version` es nula si el agente no está instalado. */
-  agentes: Record<Proveedor, { version: string | null; sesion: boolean; problema: string | null }>
+  agentes: Record<Agente, { version: string | null; sesion: boolean; problema: string | null }>
 }
 export type TareaDiagnostico = TareaBase<'diagnostico', Diagnostico>
+/** IA externa guardada. La clave no se devuelve nunca. */
+export interface IaExterna {
+  direccion: string
+  modelo: string
+  con_clave: boolean
+}
+export type TareaConexion = TareaBase<'conexion', { modelo: string; herramientas: boolean }>
 export type TareaChrome = TareaBase<'chrome', { nombre: string }>
 export type TareaAnalisis = TareaBase<'analisis', Analisis>
 export type TareaRevision = TareaBase<'revision', Revision>
@@ -277,11 +289,12 @@ export type Tarea =
   | TareaEvaluacion
   | TareaDiagnostico
   | TareaChrome
+  | TareaConexion
 export type NuevaTarea =
   | { tipo: 'analisis'; oferta_id: string }
   | { tipo: 'revision' | 'perfil'; cv_id: string }
   | { tipo: 'cv'; oferta_id?: string }
-  | { tipo: 'portales' | 'empresas' | 'diagnostico' | 'chrome' }
+  | { tipo: 'portales' | 'empresas' | 'diagnostico' | 'chrome' | 'conexion' }
   | { tipo: 'evaluacion'; url: string; texto: string }
   | { tipo: 'entrevista' | 'mejora'; respuestas: Respuesta[] }
 
@@ -332,7 +345,11 @@ export const cvSugerido = (oferta: Oferta, cvs: Cv[]) =>
 export const escaneoAntiguo = ({ busca }: Pick<Escaneo, 'busca'>, { puestos, ubicaciones }: Preferences) =>
   JSON.stringify([busca.puestos, busca.ubicaciones]) !== JSON.stringify([puestos, ubicaciones])
 
-export const PROVEEDORES: Record<Proveedor, string> = { claude: 'Claude Code', codex: 'Codex' }
+export const PROVEEDORES: Record<Proveedor, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  api: 'IA externa por API',
+}
 
 export const USOS: Record<Uso, string> = {
   busqueda: 'Buscar ofertas',
@@ -354,6 +371,7 @@ export const MODELOS: Record<Proveedor, Record<string, string>> = {
     'gpt-6.2-sol': 'GPT-6.2 Sol, rápido',
     'gpt-6-luna': 'GPT-6 Luna, económico',
   },
+  api: {},
 }
 
 /** Coinciden con los valores por defecto del backend (`models.py`). */
@@ -365,6 +383,7 @@ export const RECOMENDADOS: Modelos = {
     propuesta: 'claude-opus-5-5',
   },
   codex: { busqueda: 'gpt-6.2-sol', analisis: 'gpt-6.3-astra', cv: 'gpt-6.3-astra' },
+  api: { busqueda: '', analisis: '', cv: '' },
 }
 
 export const TIPOS_BUSQUEDA: Record<TipoBusqueda, string> = {

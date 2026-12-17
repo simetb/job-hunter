@@ -64,6 +64,12 @@ def importar(carpeta: Path, destino: Path, sustituir: bool = False) -> tuple[int
             copia.parent.mkdir(mode=0o700, exist_ok=True)
             shutil.copyfile(archivo, copia)
             copia.chmod(0o600)
+        # La conexión con la IA externa puede haberse configurado justo antes de importar.
+        for carpeta_datos in (destino, origen):
+            if (conexion := carpeta_datos / "ia-externa.json").is_file():
+                shutil.copyfile(conexion, nueva / conexion.name)
+                (nueva / conexion.name).chmod(0o600)
+                break
         anterior = None
         if destino.exists():
             anterior = destino.with_name(f"{destino.name}.anterior-{time.strftime('%Y%m%d-%H%M%S')}")

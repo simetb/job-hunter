@@ -8,7 +8,7 @@ interface Props {
 }
 
 export function SelectorModelos({ proveedor, modelos, onChange }: Props) {
-  // Las propuestas usan siempre Claude, aunque se busque con Codex.
+  // Las propuestas usan siempre Claude, aunque se busque con otra IA.
   const filas: [Proveedor, Uso][] = [
     [proveedor, 'busqueda'],
     [proveedor, 'analisis'],
@@ -34,7 +34,7 @@ export function SelectorModelos({ proveedor, modelos, onChange }: Props) {
           <path d="M4 2l4 4-4 4" />
         </svg>
         Modelo para cada tarea
-        <span className="text-tenue ml-auto font-normal">{cambiados ? 'Personalizados' : 'Recomendados'}</span>
+        <span className="text-tenue ml-auto font-normal">{cambiados ? 'Personalizados' : proveedor === 'api' ? 'El de la conexión' : 'Recomendados'}</span>
       </summary>
       <div className="mt-3 space-y-3">
         {filas.map(([cli, uso]) => (
@@ -83,7 +83,7 @@ function Fila({ cli, etiqueta, valor, recomendado, onChange }: PropsFila) {
               {id === recomendado && ' (recomendado)'}
             </option>
           ))}
-          <option value="">Predeterminado de {PROVEEDORES[cli]}</option>
+          <option value="">{cli === 'api' ? 'El de la conexión' : `Predeterminado de ${PROVEEDORES[cli]}`}</option>
           <option value="otro">Otro modelo…</option>
         </select>
       </label>
@@ -93,11 +93,11 @@ function Fila({ cli, etiqueta, valor, recomendado, onChange }: PropsFila) {
           // Si el grupo está plegado, el navegador no podría mostrar el error.
           onInvalid={(e) => e.currentTarget.closest('details')?.setAttribute('open', '')}
           autoFocus={valor === ''}
-          maxLength={80}
-          pattern="[A-Za-z0-9][A-Za-z0-9._\[\]\-]*"
-          title="Nombre del modelo tal como lo acepta la CLI, sin espacios"
+          maxLength={120}
+          pattern={cli === 'api' ? '[A-Za-z0-9@][A-Za-z0-9._:\\/@\\[\\]\\-]*' : '[A-Za-z0-9][A-Za-z0-9._\\[\\]\\-]*'}
+          title="Nombre del modelo tal como lo acepta el servicio, sin espacios"
           aria-label={`Nombre del modelo para ${etiqueta.toLowerCase()}`}
-          placeholder={cli === 'claude' ? 'claude-opus-5' : 'gpt-6-sol'}
+          placeholder={{ claude: 'claude-opus-5', codex: 'gpt-6-sol', api: 'proveedor/modelo' }[cli]}
           value={valor}
           onChange={(e) => onChange(e.target.value.trim())}
           className="campo mt-2"

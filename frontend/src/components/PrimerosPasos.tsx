@@ -3,6 +3,7 @@ import { api, mensaje } from '../api'
 import {
   PROVEEDORES,
   tareaActiva,
+  type Agente,
   type Diagnostico,
   type NuevaTarea,
   type Preferences,
@@ -10,9 +11,11 @@ import {
   type Tarea,
 } from '../types'
 import { AvisoElegirChrome } from './AvisoElegirChrome'
+import { ConexionIa } from './ConexionIa'
 import { EstadoTarea } from './EstadoTarea'
+import { Opciones } from './Opciones'
 
-const INSTALAR: Record<Proveedor, Record<Diagnostico['sistema'], string>> = {
+const INSTALAR: Record<Agente, Record<Diagnostico['sistema'], string>> = {
   claude: {
     windows: 'winget install Anthropic.ClaudeCode',
     linux: 'curl -fsSL https://claude.ai/install.sh | bash',
@@ -24,7 +27,7 @@ const INSTALAR: Record<Proveedor, Record<Diagnostico['sistema'], string>> = {
     macos: 'npm install -g @openai/codex',
   },
 }
-const INICIAR_SESION: Record<Proveedor, string> = { claude: 'claude auth login', codex: 'codex login' }
+const INICIAR_SESION: Record<Agente, string> = { claude: 'claude auth login', codex: 'codex login' }
 
 interface Props {
   prefs: Preferences
@@ -32,6 +35,7 @@ interface Props {
   tienePerfil: boolean
   totalCvs: number
   onTarea: (tarea: NuevaTarea) => Promise<boolean>
+  onProveedor: (proveedor: Proveedor) => void
   onDocumentos: () => void
   onResultados: () => void
 }
@@ -110,7 +114,7 @@ function Importar() {
   )
 }
 
-export function PrimerosPasos({ prefs, tareas, tienePerfil, totalCvs, onTarea, onDocumentos, onResultados }: Props) {
+export function PrimerosPasos({ prefs, tareas, tienePerfil, totalCvs, onTarea, onProveedor, onDocumentos, onResultados }: Props) {
   const [puedeImportar, setPuedeImportar] = useState(false)
   const pedido = useRef(false)
   const diagnostico = tareas.find((t) => t.tipo === 'diagnostico')
@@ -126,11 +130,14 @@ export function PrimerosPasos({ prefs, tareas, tienePerfil, totalCvs, onTarea, o
   }, [comprobando, onTarea])
 
   const datos = diagnostico?.resultado
-  const listos = (['claude', 'codex'] as const).filter((p) => datos?.agentes[p].sesion)
+  const ia = prefs.proveedor_ia
+  const conexion = tareas.find((t) => t.tipo === 'conexion')
+  const agente = ia === 'api' ? undefined : datos?.agentes[ia]
+  const conIa = ia === 'api' ? conexion?.estado === 'completada' : !!agente?.sesion
   const conDatos = tienePerfil || totalCvs > 0
   const conBusqueda = prefs.puestos.length > 0 && prefs.ubicaciones.length > 0
-  const conClaude = listos.includes('claude')
-  const todo = listos.includes(prefs.proveedor_ia) && conDatos && conBusqueda
+  const conClaude = !!datos?.agentes.claude.sesion
+  const todo = conIa && conDatos && conBusqueda
 
   return (
     <section aria-labelledby="titulo-inicio">
@@ -145,58 +152,48 @@ export function PrimerosPasos({ prefs, tareas, tienePerfil, totalCvs, onTarea, o
 
       <ol className="divide-linea border-linea mt-6 divide-y border-y">
         <Paso
-          titulo="1. Agente de IA"
-          listo={listos.length > 0}
-          estado={listos.length ? 'Listo' : comprobando || !diagnostico ? 'Comprobando…' : 'Pendiente'}
+          titulo="1. Qué IA quieres utilizar"
+          listo={conIa}
+          estado={conIa ? 'Listo' : ia !== 'api' && (comprobando || !diagnostico) ? 'Comprobando…' : 'Pendiente'}
         >
           <p className="text-tenue max-w-prose">
-            Job Hunter utiliza el agente instalado en tu equipo, con tu cuenta. Basta con uno de los dos; para preparar
-            solicitudes en Chrome se necesita Claude Code.
+            Elige una; las demás no hacen falta. Claude Code y Codex se instalan en tu equipo y utilizan tu cuenta. Una IA
+            externa se conecta con su dirección y su clave. Puedes cambiar de opción en cualquier momento.
           </p>
-          {diagnostico && <EstadoTarea tarea={diagnostico} texto="Comprobando los agentes instalados" />}
-          {datos && (
-            <ul className="space-y-4">
-              {(['claude', 'codex'] as const).map((p) => {
-                const agente = datos.agentes[p]
-                return (
-                  <li key={p}>
-                    <p>
-                      <span className="font-medium">{PROVEEDORES[p]}</span>
-                      <span className={agente.sesion ? 'text-acento ml-3' : 'text-tenue ml-3'}>
-                        {agente.sesion
-                          ? `Listo, versión ${agente.version}`
-                          : agente.version
-                            ? 'Instalado, sin sesión iniciada'
-                            : 'No encontrado'}
-                      </span>
-                    </p>
-                    {agente.problema && <p className="text-fallo max-w-prose break-words">{agente.problema}</p>}
-                    {!agente.sesion && (
-                      <>
-                        {!agente.version && <Orden texto={INSTALAR[p][datos.sistema]} />}
-                        <Orden texto={INICIAR_SESION[p]} />
-                      </>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
+          <Opciones etiqueta="IA elegida" unica opciones={PROVEEDORES} valores={[ia]} onChange={([p]) => onProveedor(p)} />
+          {ia === 'api' ? (
+            <ConexionIa tareas={tareas} onTarea={onTarea} />
+          ) : (
+            <>
+              {diagnostico && <EstadoTarea tarea={diagnostico} texto="Comprobando los agentes instalados" />}
+              {datos && agente && (
+                <div>
+                  <p className={agente.sesion ? 'text-acento' : 'text-tenue'}>
+                    {agente.sesion
+                      ? `${PROVEEDORES[ia]} está listo, versión ${agente.version}.`
+                      : agente.version
+                        ? `${PROVEEDORES[ia]} está instalado, pero sin la sesión iniciada.`
+                        : `No se encuentra ${PROVEEDORES[ia]} en este equipo.`}
+                  </p>
+                  {agente.problema && <p className="text-fallo max-w-prose break-words">{agente.problema}</p>}
+                  {!agente.sesion && (
+                    <>
+                      {!agente.version && <Orden texto={INSTALAR[ia][datos.sistema]} />}
+                      <Orden texto={INICIAR_SESION[ia]} />
+                      <p className="text-tenue mt-3 max-w-prose">
+                        Ejecuta {agente.version ? 'la orden' : 'las órdenes'} en{' '}
+                        {datos.sistema === 'windows' ? 'PowerShell' : 'un terminal'} y vuelve a comprobarlo. Si acabas de
+                        instalarlo y no aparece, cierra Job Hunter y ábrelo de nuevo.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+              <button disabled={comprobando} onClick={() => onTarea({ tipo: 'diagnostico' })} className="boton">
+                Comprobar de nuevo
+              </button>
+            </>
           )}
-          {datos && listos.length < 2 && (
-            <p className="text-tenue max-w-prose">
-              Ejecuta las órdenes en {datos.sistema === 'windows' ? 'PowerShell' : 'un terminal'} y vuelve a comprobarlo.
-              Si un agente recién instalado no aparece, cierra Job Hunter y ábrelo de nuevo.
-            </p>
-          )}
-          {listos.length > 0 && !listos.includes(prefs.proveedor_ia) && (
-            <p role="alert" className="border-acento max-w-prose rounded-lg border p-4">
-              La búsqueda está configurada con {PROVEEDORES[prefs.proveedor_ia]}, que no está listo. Elige{' '}
-              {PROVEEDORES[listos[0]]} en «Agente de IA» y guarda los cambios.
-            </p>
-          )}
-          <button disabled={comprobando} onClick={() => onTarea({ tipo: 'diagnostico' })} className="boton">
-            Comprobar de nuevo
-          </button>
         </Paso>
 
         <Paso titulo="2. Tu trayectoria" listo={conDatos} estado={conDatos ? 'Listo' : 'Pendiente'}>
@@ -227,7 +224,8 @@ export function PrimerosPasos({ prefs, tareas, tienePerfil, totalCvs, onTarea, o
           estado={chrome?.estado === 'completada' ? 'Listo' : 'Opcional'}
         >
           <p className="text-tenue max-w-prose">
-            Instala en Chrome la{' '}
+            Rellenar solicitudes en Chrome solo es posible con Claude Code, aunque utilices otra IA para lo demás. Sin él,
+            puedes abrir cada oferta y presentar la solicitud tú. Instala en Chrome la{' '}
             <a
               href="https://claude.ai/chrome"
               target="_blank"

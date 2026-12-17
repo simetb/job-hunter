@@ -17,6 +17,8 @@ from .models import (
     PREFERENCIAS_INICIALES,
     Analisis,
     ChromeConectado,
+    ConexionApi,
+    ConexionProbada,
     CvGenerado,
     Diagnostico,
     Entrevista,
@@ -31,6 +33,7 @@ from .models import (
     Portal,
     PreferenciasGuardadas,
     Preparacion,
+    Proveedor,
     Respuesta,
     Revision,
     TipoTarea,
@@ -57,6 +60,7 @@ class Store:
         self.run_path = data_dir / "run.json"
         self.applications_path = data_dir / "applications.json"
         self.tasks_path = data_dir / "tasks.json"
+        self.ia_externa_path = data_dir / "ia-externa.json"
         self.docs = Documentos(data_dir)
         self._lock = threading.RLock()
         self._runner_visto: float | None = None
@@ -90,6 +94,45 @@ class Store:
             prefs = self.preferencias().model_copy(update={"empresas": empresas})
             self.guardar_preferencias(prefs)
             return prefs
+
+    def guardar_proveedor(self, proveedor: Proveedor) -> PreferenciasGuardadas:
+        with self._lock:
+            prefs = self.preferencias().model_copy(update={"proveedor_ia": proveedor})
+            self.guardar_preferencias(prefs)
+            return prefs
+
+    def ia_externa(self) -> dict[str, Any] | None:
+        """La conexión guardada, sin la clave: solo la lee el ejecutor."""
+        datos = self._leer_ia_externa()
+        if datos is None:
+            return None
+        return {"direccion": datos["direccion"], "modelo": datos["modelo"], "con_clave": bool(datos["clave"])}
+
+    def _leer_ia_externa(self) -> dict[str, Any] | None:
+        return json.loads(self.ia_externa_path.read_bytes()) if self.ia_externa_path.exists() else None
+
+    def guardar_ia_externa(self, conexion: ConexionApi) -> None:
+        with self._lock:
+            datos = conexion.model_dump()
+            if datos["clave"] is None:
+                anterior = self._leer_ia_externa()
+                # La clave de un servicio nunca se envía a otro.
+                mismo = anterior and anterior["direccion"] == datos["direccion"]
+                datos["clave"] = anterior["clave"] if anterior and mismo else ""
+            escribir_json(self.ia_externa_path, datos)  # solo la puede leer el usuario
+            self._olvidar_conexion()
+
+    def quitar_ia_externa(self) -> None:
+        with self._lock:
+            self.ia_externa_path.unlink(missing_ok=True)
+            self._olvidar_conexion()
+
+    def _olvidar_conexion(self) -> None:
+        """La comprobación anterior ya no vale."""
+        tareas = self.tareas()
+        vigentes = [t for t in tareas if t["tipo"] != "conexion"]
+        if len(vigentes) < len(tareas):
+            escribir_json(self.tasks_path, vigentes)
 
     def _ya_aplicadas(self) -> YaAplicadas:
         return YaAplicadas([c["oferta"] for c in self.candidaturas()])
@@ -534,7 +577,7 @@ class Store:
                 oferta_id, cv_id = None, self.docs.cv(cv_id)["id"]
             else:
                 cv_id = None
-            if tipo in ("entrevista", "mejora", "portales", "empresas", "diagnostico", "chrome"):
+            if tipo in ("entrevista", "mejora", "portales", "empresas", "diagnostico", "chrome", "conexion"):
                 oferta_id = None
             if tipo == "evaluacion":
                 if url is None:
@@ -595,6 +638,8 @@ class Store:
             )
             if tipo == "chrome":  # solo lo controla Claude
                 tarea.update(proveedor="claude", modelo=prefs.modelos.claude.busqueda)
+            if tipo == "conexion":
+                tarea.update(proveedor="api", modelo="")
             escribir_json(self.tasks_path, [*tareas, tarea])  # la cola va por orden de llegada
 
     def quitar_evaluacion(self, oferta_id: str) -> None:
@@ -762,6 +807,9 @@ class Store:
 
         if tarea["tipo"] == "diagnostico":
             return Diagnostico.model_validate(resultado).model_dump()
+
+        if tarea["tipo"] == "conexion":
+            return ConexionProbada.model_validate(resultado).model_dump()
 
         if tarea["tipo"] == "chrome":
             return ChromeConectado.model_validate(resultado).model_dump()

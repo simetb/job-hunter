@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote
@@ -38,6 +39,7 @@ PREFS = {
     "modelos": {
         "claude": {"busqueda": "m-busqueda", "analisis": "m-analisis", "cv": "m-cv", "propuesta": "m-propuesta"},
         "codex": {"busqueda": "x-busqueda", "analisis": "x-analisis", "cv": ""},
+        "api": {"busqueda": "", "analisis": "", "cv": ""},
     },
 }
 
@@ -1090,3 +1092,35 @@ def test_importar_desde_la_web(tmp_path, api):
     nueva.post("/api/runner/finish", headers=AUTH, json={"id": trabajo["id"], "error": "x"})
     assert nueva.post("/api/installation/import", json={"carpeta": " /x "}).status_code == 204
     assert llamadas == [Path("/x")]
+
+
+def test_ia_externa(api, data):
+    ruta = "/api/external-ai"
+    assert api.get(ruta).json() is None
+    conexion = {"direccion": "https://api.ejemplo.com/v1/chat/completions/", "modelo": "casa/m:free", "clave": "secreta"}
+    publica = {"direccion": "https://api.ejemplo.com/v1", "modelo": "casa/m:free", "con_clave": True}
+    assert api.put(ruta, json=conexion).json() == publica == api.get(ruta).json()
+    archivo = data / "ia-externa.json"
+    if os.name == "posix":
+        assert archivo.stat().st_mode & 0o077 == 0
+    # Sin clave nueva se conserva, salvo si cambia el servicio.
+    assert api.put(ruta, json=conexion | {"modelo": "otro", "clave": None}).json()["con_clave"]
+    assert json.loads(archivo.read_text())["clave"] == "secreta"
+    assert not api.put(ruta, json=conexion | {"direccion": "https://otro.com", "clave": None}).json()["con_clave"]
+    assert "secreta" not in archivo.read_text()
+
+    assert api.put(ruta, json=conexion | {"direccion": "http://localhost:11434/v1"}).status_code == 200
+    for direccion in ("http://ejemplo.com/v1", "file:///etc", "https://a:b@ejemplo.com", "ejemplo.com", "https://x.com/?a=1"):
+        assert api.put(ruta, json=conexion | {"direccion": direccion}).status_code == 422
+    for cambio in ({"modelo": ""}, {"modelo": "--x"}, {"clave": "a\nb"}):
+        assert api.put(ruta, json=conexion | cambio).status_code == 422
+
+    assert api.put("/api/preferences/proveedor", json={"proveedor": "api"}).json()["proveedor_ia"] == "api"
+    api.post("/api/tasks", json={"tipo": "conexion"})
+    trabajo = api.post("/api/runner/claim", headers=AUTH).json()["trabajo"]
+    assert trabajo["proveedor"] == "api" and trabajo["modelo"] == ""
+    prueba = {"modelo": "m", "herramientas": True}
+    api.post("/api/runner/finish", headers=AUTH, json={"id": trabajo["id"], "resultado": prueba})
+    assert api.get("/api/tasks").json()[0]["resultado"] == prueba
+    api.delete(ruta)
+    assert api.get(ruta).json() is None and api.get("/api/tasks").json() == [] and not archivo.exists()

@@ -2,7 +2,7 @@
 
 # Job Hunter
 
-PoC que busca empleo en LinkedIn y en los portales que elijas con la CLI de IA que ya tienes instalada (Claude Code o Codex) y muestra las ofertas en una web local.
+PoC que busca empleo en LinkedIn y en los portales que elijas con la IA que elijas (Claude Code, Codex o una externa por API) y muestra las ofertas en una web local.
 
 Hay dos formas de usarlo, con las mismas funciones y en la misma dirección, http://jobhunter.localhost:3000. Es una dirección de tu propio equipo: los navegadores actuales la reconocen sin configurar nada. Si el tuyo no la abre, usa http://localhost:3000. No pueden estar abiertas a la vez.
 
@@ -16,7 +16,7 @@ Hay dos formas de usarlo, con las mismas funciones y en la misma dirección, htt
 ## Requisitos
 
 - Python 3.10 o posterior (en Debian y Ubuntu, también el paquete `python3-venv`).
-- `claude` o `codex` en el PATH, con la sesión iniciada (`claude auth login` o `codex login`).
+- Una IA, la que prefieras: `claude` o `codex` en el PATH, con la sesión iniciada (`claude auth login` o `codex login`), o una [externa por API](#ia-externa-por-api). Aplicar en Chrome requiere Claude Code.
 - Sin Docker: Pango, que maqueta los CV (`libpango-1.0-0`, `libpangoft2-1.0-0` y `libharfbuzz-subset0` en Debian; `pango` en Arch), y la web compilada: `cd frontend && npm ci && npm run build`.
 - Con Docker: Docker con Compose.
 
@@ -147,7 +147,7 @@ Estados: Creando el CV → CV por aprobar (solo si se crea uno por oferta) → E
 
 Las ofertas con propuesta, en cualquier estado, dejan de aparecer en los resultados, también en las búsquedas siguientes. Se reconocen por su enlace o por tener el mismo puesto y la misma empresa en otro portal; dentro del mismo portal, además, la misma ubicación. Si quitas una propuesta de la cola, la oferta vuelve a mostrarse.
 
-Las solicitudes que se hacen en la web de la empresa no se rellenan: quedan en «Faltan datos». El prompt está en `prompts/apply-prompt.md` y se usa siempre Claude, aunque busques con Codex.
+Las solicitudes que se hacen en la web de la empresa no se rellenan: quedan en «Faltan datos». El prompt está en `prompts/apply-prompt.md` y se usa siempre Claude, aunque busques con otra IA.
 
 ## Modelos
 
@@ -165,6 +165,19 @@ Fable 5.2 también se ofrece, pero algunas cuentas necesitan créditos de uso pa
 Son los valores por defecto, elegidos por las características de cada modelo y no por una comparativa. «Otro modelo…» acepta cualquier nombre que admita tu CLI; si no existe o tu cuenta no lo incluye, el trabajo termina con el error de la CLI. Se guardan en `modelos`, dentro de `preferences.json`; un valor vacío usa el predeterminado de la CLI. El cambio se aplica a los trabajos nuevos, no a los que ya están en cola.
 
 La lista que muestra la web está en `frontend/src/types.ts` (`MODELOS`) y los valores por defecto, en `backend/app/models.py`.
+
+## IA externa por API
+
+Se elige en «Primeros pasos» o en la configuración y se conecta en «Ajustes», con la dirección, el modelo y la clave. Sirve cualquier servicio con una API compatible con la de OpenAI (`/chat/completions`), también un modelo local. El código está en `runner/api.py` y `runner/web.py`.
+
+- **Qué hace.** Todo salvo rellenar solicitudes en Chrome. Para buscar, analizar enlaces y recomendar, el modelo debe admitir herramientas; «Guardar y comprobar» lo verifica con una petición mínima.
+- **Cómo busca.** No tiene buscador: abre las páginas públicas de los portales elegidos, hasta 40 por trabajo, identificándose como `JobHunter/1.0`. Encuentra menos que Claude Code o Codex, sobre todo publicaciones. En una prueba del 17 de diciembre de 2026 se leyeron LinkedIn, con esperas por el límite de peticiones, y Tecnoempleo; InfoJobs e Indeed rechazaron la lectura.
+- **Ofertas inventadas.** Se descartan las que tengan un enlace que no estuviera en ninguna página abierta. Los perfiles y CV no tienen una comprobación así: en una prueba, un modelo local muy pequeño (`qwen2.5:1.5b`) inventó una trayectoria completa. Utiliza un modelo capaz y revisa el resultado.
+- **Datos y coste.** El servicio recibe tu perfil, tus CV y las ofertas, y puede cobrar el uso. El registro de cada trabajo termina con los tokens consumidos.
+- **La clave** se guarda sin cifrar en `data/ia-externa.json`, con permisos solo para tu usuario (en Windows, los de tu carpeta personal). La web no la muestra, y se borra si cambias la dirección sin escribir otra.
+- **Ollama** recorta en silencio los textos que superan su contexto. Auméntalo con `OLLAMA_CONTEXT_LENGTH`, por ejemplo a 32768.
+
+Comprobada con un servicio simulado y con Ollama: conexión y creación de un perfil. No se ha probado con ningún servicio de pago ni una búsqueda completa.
 
 ## Invocación de las CLI
 
@@ -184,7 +197,7 @@ Variables opcionales, leídas al arrancar el ejecutor: `JOB_HUNTER_TIMEOUT`, lí
 ## Seguridad
 
 - Solo se publica `127.0.0.1:3000`. El backend rechaza otros hosts y orígenes.
-- El ejecutor se autentica con un token aleatorio (`.runtime/runner-token`, permisos 600) y solo acepta `claude`, `codex`, un nombre de modelo, un número de oferta o un identificador de tarea, todos con formato comprobado. No recibe comandos.
+- El ejecutor se autentica con un token aleatorio (`.runtime/runner-token`, permisos 600) y solo acepta `claude`, `codex`, `api`, un nombre de modelo, un número de oferta o un identificador de tarea, todos con formato comprobado. No recibe comandos.
 - Sin Docker, el backend se ejecuta con tu usuario, sin el aislamiento de un contenedor. Escucha solo en `127.0.0.1`.
 - Los contenedores no tienen acceso al socket de Docker ni a las credenciales de las CLI.
 - El agente de búsqueda no puede ejecutar comandos ni recibe herramientas para leer tus archivos de texto, así que el contenido de una web no puede usarlo para actuar en tu equipo.
