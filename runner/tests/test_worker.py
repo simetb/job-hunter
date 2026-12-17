@@ -23,6 +23,9 @@ time.sleep(60)
 
 
 def vivo(pid: int) -> bool:
+    if os.name == "nt":
+        orden = ["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"]
+        return f'"{pid}"' in subprocess.run(orden, capture_output=True, text=True).stdout
     try:
         # Un proceso zombi ya ha terminado, aunque su padre no lo haya recogido.
         return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] != "Z"
@@ -75,12 +78,13 @@ def ejecutor(tmp_path):
         "JOB_HUNTER_API": f"http://127.0.0.1:{servidor.server_port}/api/runner",
     }
     orden = [sys.executable, "-c", arranque]
-    proceso = subprocess.Popen(orden, env=entorno, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    proceso = subprocess.Popen(orden, env=entorno, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
     assert esperar(lambda: (tmp_path / "pid").exists() and (tmp_path / "pid").read_text())
     hijo = int((tmp_path / "pid").read_text())
     yield proceso, hijo, recibido, estado, (orden, entorno)
-    proceso.terminate()  # ordenada: cierra también el agente y sus hijos
-    proceso.wait(timeout=20)
+    if proceso.poll() is None:  # parada ordenada: cierra también el agente y sus hijos
+        (tmp_path / "detener").touch()
+        proceso.wait(timeout=30)
     servidor.shutdown()
 
 
@@ -102,5 +106,5 @@ def test_parada_ordenada(ejecutor, tmp_path):
 
 def test_solo_hay_un_ejecutor(ejecutor):
     orden, entorno = ejecutor[4]
-    r = subprocess.run(orden, env=entorno, capture_output=True, text=True, timeout=20)
+    r = subprocess.run(orden, env=entorno, capture_output=True, text=True, encoding="utf-8", timeout=20)
     assert r.returncode == 1 and "Ya hay un ejecutor" in r.stderr

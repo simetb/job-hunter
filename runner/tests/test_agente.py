@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import sys
+import textwrap
 import time
 from pathlib import Path
 
@@ -42,7 +43,7 @@ def evento_final(provider: str, salida: dict) -> dict:
     return {"ultimo_mensaje": salida}
 
 
-CLI_FALSA = """#!{python}
+CLI_FALSA = """
 import json, sys
 sesion, args, stdin, plan = {datos!r}
 if sys.argv[1] == "--version":
@@ -62,6 +63,20 @@ else:
 """
 
 
+def instalar(bin_dir: Path, nombre: str, codigo: str) -> None:
+    """Programa ejecutable, como las CLI reales. En Windows, con el lanzador .exe que usa pip."""
+    if os.name == "nt":
+        from pip._vendor.distlib.scripts import ScriptMaker
+
+        (bin_dir / f"{nombre}_falsa.py").write_text(f"def main():\n{textwrap.indent(codigo, '    ')}")
+        autor = ScriptMaker(None, str(bin_dir))
+        autor.executable, autor.variants, autor.clobber = sys.executable, {""}, True
+        autor.make(f"{nombre} = {nombre}_falsa:main")
+        return
+    (bin_dir / nombre).write_text(f"#!{sys.executable}\n{codigo}")
+    (bin_dir / nombre).chmod(0o755)
+
+
 @pytest.fixture
 def ejecutar(tmp_path: Path):
     data, bin_dir = tmp_path / "data", tmp_path / "bin"
@@ -73,16 +88,17 @@ def ejecutar(tmp_path: Path):
     def _ejecutar(provider: str, plan: dict | None = None, sesion: int = 0, orden=None):
         if plan is not None:
             datos = (sesion, str(tmp_path / "args"), str(tmp_path / "stdin"), plan)
-            (bin_dir / provider).write_text(CLI_FALSA.format(python=sys.executable, datos=datos))
-            (bin_dir / provider).chmod(0o755)
+            instalar(bin_dir, provider, CLI_FALSA.format(datos=datos))
         r = subprocess.run(
             [sys.executable, AGENTE, *(orden or ["buscar", provider])],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             timeout=30,
             env={  # sin jq, pdftotext ni ninguna otra herramienta del sistema
                 "PATH": str(bin_dir),
-                "HOME": os.environ["HOME"],
+                **{k: os.environ[k] for k in ("HOME", "USERPROFILE", "SYSTEMROOT") if k in os.environ},
+                "PYTHONPATH": str(bin_dir),  # donde está la CLI falsa en Windows
                 "JOB_HUNTER_DATA_DIR": str(data),
                 "JOB_HUNTER_RUN_DIR": str(tmp_path / "run"),
             },
@@ -176,7 +192,7 @@ def test_prepara_candidatura(aplicar, tmp_path):
     assert marca == "RESULTADO:"
     assert json.loads(resultado) == {"estado": "lista", "resumen": "Hecho", "pendientes": ["Salario"]}
     prompt = (tmp_path / "stdin").read_text()
-    for texto in ("Nunca envíes", "jobs/view/1234567\n", "EMPRESA-X", "TEXTO-DEL-CV", "run/cv/CV-Íñigo-Peña.pdf"):
+    for texto in ("Nunca envíes", "jobs/view/1234567\n", "EMPRESA-X", "TEXTO-DEL-CV", str(Path("run/cv/CV-Íñigo-Peña.pdf"))):
         assert texto in prompt
     argumentos = (tmp_path / "args").read_text()
     assert (tmp_path / "run/cv/CV-Íñigo-Peña.pdf").exists()
@@ -283,7 +299,7 @@ def test_la_busqueda_puede_esperar(ejecutar, tmp_path, provider):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "[espera]" in r.stdout
     args = (tmp_path / "args").read_text()
-    assert str(ROOT / "runner/espera_mcp.py") in args
+    assert json.dumps(str(ROOT / "runner/espera_mcp.py")) in args
     assert "--safe-mode" not in args  # desactivaría la herramienta
 
 
@@ -322,7 +338,7 @@ def test_la_plantilla_se_envia_como_texto_e_imagen(ejecutar, con_documentos, tmp
         assert base64.b64decode(imagen["source"]["data"]).startswith(b"\x89PNG")
         entrada = texto["text"]
     else:
-        assert f"--image={tmp_path}/run/plantilla-1.png" in args
+        assert f"--image={tmp_path / 'run' / 'plantilla-1.png'}" in args
     assert '<plantilla paginas_en_imagen="1">\nTEXTO-PLANTILLA' in entrada
 
 
@@ -449,3 +465,16 @@ def test_mejorar_la_compatibilidad(ejecutar, con_documentos, tmp_path, provider)
         assert texto in prompt
     assert "No hay oferta concreta" not in prompt
     assert "WebFetch" not in args and "web_search=live" not in args
+
+
+def test_codex_instalado_con_npm_en_windows(tmp_path, monkeypatch):
+    sys.path.insert(0, str(ROOT / "runner"))
+    import cli
+
+    monkeypatch.setattr(cli.shutil, "which", lambda _: str(tmp_path / "codex.CMD"))
+    with pytest.raises(cli.Fallo, match="No se encuentra el ejecutable"):
+        cli.localizar("codex")
+    ejecutable = tmp_path / "node_modules/@openai/codex-win32-x64/vendor/x/codex/codex.exe"
+    ejecutable.parent.mkdir(parents=True)
+    ejecutable.touch()
+    assert cli.localizar("codex") == str(ejecutable)

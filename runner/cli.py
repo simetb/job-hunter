@@ -24,6 +24,9 @@ SESION = {
 }
 
 
+PAQUETES = {"claude": "@anthropic-ai", "codex": "@openai"}
+
+
 class Fallo(Exception):
     """Error que se muestra tal cual a la persona."""
 
@@ -35,11 +38,24 @@ def entorno() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k not in ajenas} | {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 
 
+def localizar(proveedor: str) -> str | None:
+    """Ruta del programa. En Windows, npm instala un `.cmd` que pasa por cmd.exe, que altera las
+    comillas de los argumentos: se busca el ejecutable que hay detrás."""
+    ruta = shutil.which(proveedor)
+    if not ruta or Path(ruta).suffix.lower() not in (".cmd", ".bat"):
+        return ruta
+    paquetes = Path(ruta).parent / "node_modules" / PAQUETES[proveedor]
+    ejecutable = next(paquetes.rglob(f"{proveedor}.exe"), None)
+    if not ejecutable:
+        raise Fallo(f"No se encuentra el ejecutable de '{proveedor}'. Instálalo con su instalador para Windows.")
+    return str(ejecutable)
+
+
 def comprobar(proveedor: str) -> str:
     """Ruta de la CLI, si está instalada y tiene la sesión iniciada."""
     if proveedor not in SESION:
         raise Fallo(f"Proveedor no admitido: '{proveedor}'. Usa claude o codex.")
-    ruta = shutil.which(proveedor)
+    ruta = localizar(proveedor)
     if not ruta:
         raise Fallo(f"La CLI '{proveedor}' no está instalada o no está en el PATH.")
     estado, inicio = SESION[proveedor]
@@ -147,7 +163,7 @@ def lanzar(
 
     Deja en `run_dir` el prompt, los eventos y stderr, para diagnosticar fallos.
     """
-    ruta = shutil.which(proveedor) or proveedor
+    ruta = localizar(proveedor) or proveedor
     salida = run_dir / "output.json"
     entrada = run_dir / "prompt.md"
     entrada.write_text(prompt, "utf-8", newline="\n")
