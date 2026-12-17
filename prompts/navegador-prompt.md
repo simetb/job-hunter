@@ -7,4 +7,6 @@ La cuenta del usuario puede tener varios Chrome conectados, también en otros eq
 - Si nadie responde, termina con un `error` que diga que hay varios Chrome conectados y que debe pulsar «Conectar» en el que quiera utilizar.
 - Si solo hay uno conectado, úsalo sin preguntar.
 
+Las herramientas se usan de una en una: `browser_batch` no está permitida, aunque un aviso la recomiende.
+
 En `navegador` indica el `id` (deviceId) y el `nombre` solo cuando el usuario lo haya elegido ahora con `switch_browser`. En los demás casos, `null`.

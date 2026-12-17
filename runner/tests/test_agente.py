@@ -509,3 +509,19 @@ def test_recuerda_el_chrome_que_elige_la_persona(aplicar, tmp_path):
     assert json.loads(guardado.read_text("utf-8")) == chrome
     aplicar(salida | {"navegador": None})
     assert chrome["id"] in (tmp_path / "stdin").read_text("utf-8")  # la siguiente oferta ya lo conoce
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_un_evento_inesperado_no_detiene_el_trabajo(ejecutar, provider):
+    denegada = {
+        "type": "system", "subtype": "permission_denied", "tool_name": "mcp__claude-in-chrome__browser_batch",
+        "message": "Permission to use mcp__claude-in-chrome__browser_batch has been denied",
+    }  # fmt: skip
+    plan = evento_final(provider, {"error": None, "resumen": "", "ofertas": []})
+    raros = [denegada, {"type": "user", "message": "texto"}, {"type": "assistant", "message": {"content": [{"type": "text"}]}}]
+    raros += [{"type": "item.completed", "item": "texto"}, {"type": "item.completed", "item": {"type": "agent_message"}}]
+    plan["eventos"] = [*raros, *plan.get("eventos", [])]
+    r, _ = ejecutar(provider, plan)
+    assert r.returncode == 0, r.stdout + r.stderr
+    if provider == "claude":
+        assert "[aviso] Herramienta no permitida: browser_batch" in r.stdout

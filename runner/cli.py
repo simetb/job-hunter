@@ -202,8 +202,12 @@ def lanzar(
                 continue
             if not isinstance(evento, dict):
                 continue
-            for texto in _REGISTRO[proveedor](evento):
-                print(texto)
+            try:
+                for texto in _REGISTRO[proveedor](evento):
+                    print(texto)
+            except (AttributeError, KeyError, TypeError) as exc:
+                # El formato cambia entre versiones de la CLI: un detalle del registro no detiene el trabajo.
+                print(f"[aviso] No se pudo mostrar un evento de {proveedor}: {una_linea(exc)}")
             if proveedor == "codex" and evento.get("type") == "turn.failed":
                 error = evento["error"]["message"]
             if proveedor == "claude" and evento.get("type") == "result":
@@ -261,7 +265,7 @@ ESPERANDO = "[espera] El portal limita las peticiones: pausa de 10 segundos"
 CHROME = "mcp__claude-in-chrome__"
 # La web muestra un aviso mientras esta sea la última línea.
 ELIGE_CHROME = "[elegir] Hay varios Chrome conectados: pulsa «Conectar» en el que quieras utilizar"
-_AVISO = re.compile(r"Browser extension is not|The server returned HTTP|Permission to use|Error|<tool_use_error>")
+_AVISO = re.compile(r"Browser extension is not|The server returned HTTP|Error|<tool_use_error>")
 
 
 def _registro_claude(evento: dict) -> Iterator[str]:
@@ -269,7 +273,11 @@ def _registro_claude(evento: dict) -> Iterator[str]:
     if tipo == "system" and evento.get("subtype") == "init":
         yield f"[inicio] Claude Code, modelo {evento.get('model')}"
         return
-    contenido = (evento.get("message") or {}).get("content")
+    if tipo == "system" and evento.get("subtype") == "permission_denied":
+        yield f"[aviso] Herramienta no permitida: {_corta(evento.get('tool_name')).removeprefix(CHROME)}"
+        return
+    mensaje = evento.get("message")  # en otros eventos es un texto
+    contenido = mensaje.get("content") if isinstance(mensaje, dict) else None
     if tipo not in ("assistant", "user") or not isinstance(contenido, list):
         return
     for parte in contenido:
