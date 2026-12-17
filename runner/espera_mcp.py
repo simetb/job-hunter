@@ -37,7 +37,7 @@ def responder(metodo: str, params: dict) -> dict | None:
 
 
 def main() -> None:
-    for linea in sys.stdin:
+    for linea in sys.stdin.buffer:  # en bytes: JSON es UTF-8, también en Windows
         mensaje = json.loads(linea)
         if "id" not in mensaje or "method" not in mensaje:  # notificaciones: no se responden
             continue

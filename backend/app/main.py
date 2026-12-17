@@ -331,4 +331,4 @@ def create_app(data_dir: Path, token: str) -> FastAPI:
 def desde_entorno() -> FastAPI:
     """Factoría que usa uvicorn (`--factory`)."""
     token_file = Path(os.environ.get("RUNNER_TOKEN_FILE", "/run/secrets/runner_token"))
-    return create_app(Path(os.environ.get("DATA_DIR", "/data")), token_file.read_text().strip())
+    return create_app(Path(os.environ.get("DATA_DIR", "/data")), token_file.read_text("utf-8").strip())

@@ -94,7 +94,7 @@ class Documentos:
     # --- Perfil --------------------------------------------------------------
 
     def perfil(self) -> str:
-        return self._perfil.read_text() if self._perfil.exists() else ""
+        return self._perfil.read_text("utf-8") if self._perfil.exists() else ""
 
     def sustituir_perfil(self, contenido: str) -> None:
         """Guarda un perfil redactado por la IA y conserva una copia del anterior."""

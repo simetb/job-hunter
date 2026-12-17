@@ -51,13 +51,13 @@ if sys.argv[1] == "--version":
 elif sys.argv[1] in ("auth", "login"):
     sys.exit(sesion)
 else:
-    open(args, "w").write("\\n".join(sys.argv[1:]) + "\\n")
+    open(args, "w", encoding="utf-8").write("\\n".join(sys.argv[1:]) + "\\n")
     open(stdin, "wb").write(sys.stdin.buffer.read())
     for evento in plan.get("eventos", []):
         print(json.dumps(evento))
     if "ultimo_mensaje" in plan:
         destino = sys.argv[sys.argv.index("--output-last-message") + 1]
-        json.dump(plan["ultimo_mensaje"], open(destino, "w"))
+        json.dump(plan["ultimo_mensaje"], open(destino, "w", encoding="utf-8"))
     print(plan.get("stderr", ""), file=sys.stderr)
     sys.exit(plan.get("codigo", 0))
 """
