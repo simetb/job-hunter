@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Cerrar Job Hunter
+Comment=Detiene Job Hunter y los trabajos en curso
+Exec=job-hunter cerrar --escritorio
+Icon=job-hunter
+Terminal=false
+StartupNotify=false
+Categories=Office;

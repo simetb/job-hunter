@@ -3,7 +3,7 @@
 import hashlib
 import re
 import unicodedata
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Any, Literal, get_args
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
 
@@ -292,7 +292,7 @@ class Oferta(BaseModel):
     def fecha_de_la_publicacion(self) -> "Oferta":
         """LinkedIn incluye el momento de publicación en el número: es más fiable que la IA."""
         if numero := id_de_publicacion(self.url):
-            self.fecha_publicacion = datetime.fromtimestamp((numero >> 22) / 1000, UTC).date()
+            self.fecha_publicacion = datetime.fromtimestamp((numero >> 22) / 1000, timezone.utc).date()
             if self.fecha_publicacion > date.today() + timedelta(days=1):
                 raise ValueError("el identificador de la publicación no es válido")
         return self

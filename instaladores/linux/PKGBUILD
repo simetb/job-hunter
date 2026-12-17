@@ -1,0 +1,15 @@
+# La carpeta `arbol` la prepara instaladores/construir.py.
+pkgname=job-hunter
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Busca empleo y prepara tus solicitudes con la IA que elijas'
+arch=(any)
+license=(custom)
+depends=(python pango harfbuzz ttf-font procps-ng)  # sin ninguna fuente, Pango falla al crear el PDF
+optdepends=('libnotify: avisos al abrir y cerrar desde el menú')
+install=job-hunter.install
+options=(!strip)
+
+package() {
+    cp -r --no-preserve=ownership "$startdir/arbol/usr" "$pkgdir/"
+}

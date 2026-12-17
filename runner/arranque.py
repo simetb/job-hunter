@@ -7,7 +7,6 @@ import sys
 import time
 import urllib.error
 import urllib.request
-import venv
 from collections.abc import Callable
 from pathlib import Path
 
@@ -53,6 +52,8 @@ def python_con(*requisitos: Path) -> Path:
     version = "\n".join([sys.version, *(r.read_text("utf-8") for r in requisitos)])
     if python.exists() and marca.exists() and marca.read_text("utf-8") == version:
         return python
+    import venv  # no está en el Python del instalador de Windows, que ya trae las dependencias
+
     print("Instalando las dependencias…")
     try:
         venv.create(entorno, clear=True, with_pip=True)

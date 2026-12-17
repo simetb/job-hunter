@@ -5,17 +5,22 @@
     python3 programa.py cerrar
     python3 programa.py importar CARPETA [--sustituir]   copia los datos de otra instalación
 
+Con `--escritorio`, `abrir` y `cerrar` muestran los mensajes en ventanas o avisos: lo usan los accesos del menú.
+
 Los datos se guardan en la carpeta de datos de tu usuario, no junto al programa.
 """
 
 import importlib.util
+import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -49,6 +54,8 @@ from sistema import DATA, PARADA, RUNTIME, WINDOWS, bloquear, es_root, grupo_pro
 CANDADO = RUNTIME / "programa.lock"
 CIERRE = RUNTIME / "cerrar"  # su existencia pide al programa que termine
 REGISTRO = RUNTIME / "programa.log"
+MARCA = RUNTIME / "version"  # qué copia del programa está en marcha
+ESTA = f"{(ROOT / 'VERSION').read_text('utf-8').strip()} {ROOT}"
 MAX_REGISTRO = 2 * 1024 * 1024
 DEPENDENCIAS = ("fastapi", "uvicorn", "weasyprint", "pypdfium2", "PIL")
 
@@ -84,9 +91,34 @@ def carpeta_web() -> Path:
     raise ErrorDeArranque("Falta la web compilada. En la carpeta frontend, ejecuta: npm ci && npm run build")
 
 
-def abrir(navegador: bool = True) -> None:
+def con_trabajos() -> bool:
+    """Si hay algún trabajo en marcha o en cola."""
+    estados = ("pendiente", "en_curso", "buscando", "filtrando", "creando_cv", "preparando")
+    for ruta in ("search", "tasks", "applications"):
+        with urllib.request.urlopen(f"{LOCAL}/api/{ruta}", timeout=5) as respuesta:
+            datos = json.load(respuesta)
+        elementos = [datos.get("busqueda") or {}] if isinstance(datos, dict) else datos
+        if any(e.get("estado") in estados for e in elementos):
+            return True
+    return False
+
+
+def cerrar_si_es_otra_version() -> None:
+    """Tras actualizar sigue en marcha la versión anterior. Se espera si está trabajando."""
+    if not en_marcha() or (MARCA.exists() and MARCA.read_text("utf-8") == ESTA):
+        return
+    try:
+        if con_trabajos():
+            return
+    except (OSError, ValueError):  # está arrancando o cerrándose
+        return
+    cerrar()
+
+
+def abrir(navegador: bool = True, escritorio: bool = False) -> None:
     if es_root():
         raise ErrorDeArranque("Utiliza tu usuario normal, sin sudo.")
+    cerrar_si_es_otra_version()
     if not en_marcha():
         if puerto_ocupado():
             raise ErrorDeArranque(
@@ -94,8 +126,11 @@ def abrir(navegador: bool = True) -> None:
             )
         carpeta_web()
         preparar_token()
-        python = Path(sys.executable)
+        # pythonw.exe no tiene salida, y el registro se perdería.
+        python = Path(sys.executable).with_name("python.exe") if WINDOWS else Path(sys.executable)
         if not all(importlib.util.find_spec(d) for d in DEPENDENCIAS):
+            if escritorio and not (RUNTIME / "venv" / "instalado.txt").exists():
+                notificar("Preparando el primer arranque. Puede tardar unos minutos.")
             python = python_con(ROOT / "backend/requirements.txt", ROOT / "runner/requirements.txt")
         CIERRE.unlink(missing_ok=True)
         if REGISTRO.exists() and REGISTRO.stat().st_size > MAX_REGISTRO:
@@ -135,7 +170,8 @@ def preparar_entorno() -> None:
     # Desde el menú del escritorio no siempre se lee la configuración del terminal, que es
     # donde suelen añadirse las carpetas en las que se instalan Claude Code y Codex.
     casa = Path.home()
-    habituales = [casa / ".local/bin", casa / ".npm-global/bin", casa / ".bun/bin", casa / ".local/share/mise/shims"]
+    habituales = [casa / ".local/bin", casa / ".npm-global/bin", casa / ".bun/bin", casa / ".local/share/mise/shims", casa / ".volta/bin"]
+    habituales += sorted(casa.glob(".nvm/versions/node/*/bin"), reverse=True)
     if WINDOWS:
         habituales = [
             casa / ".local/bin",
@@ -164,6 +200,7 @@ def servir() -> int:
         if not esperar(lambda: bloquear(candado), 3):
             print("Job Hunter ya está en marcha.", file=sys.stderr)
             return 1
+        MARCA.write_text(ESTA, "utf-8")
         preparar_entorno()
         sys.path.insert(0, str(ROOT / "backend"))
         import uvicorn
@@ -212,14 +249,22 @@ def servir() -> int:
     return 0
 
 
-def avisar(mensaje: str) -> None:
-    """Muestra el error también cuando se abre desde un acceso directo, sin terminal."""
-    if sys.stderr:
-        print(f"ERROR: {mensaje}", file=sys.stderr)
-    elif WINDOWS:
+def notificar(mensaje: str) -> None:
+    """Aviso del escritorio. En Windows no hace falta: no hay que instalar nada en el primer arranque."""
+    if programa := shutil.which("notify-send"):
+        subprocess.run([programa, "--icon=job-hunter", "--app-name=Job Hunter", "Job Hunter", mensaje], check=False)
+
+
+def avisar(mensaje: str, escritorio: bool) -> None:
+    """Muestra el error también cuando se abre desde un acceso del menú, sin terminal."""
+    if escritorio and WINDOWS:
         import ctypes
 
         ctypes.windll.user32.MessageBoxW(None, mensaje, "Job Hunter", 0x10)
+    elif escritorio:
+        notificar(mensaje)
+    if sys.stderr:
+        print(f"ERROR: {mensaje}", file=sys.stderr)
 
 
 def main() -> int:
@@ -228,11 +273,15 @@ def main() -> int:
     else:  # pythonw.exe, sin terminal
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
     orden, *opciones = sys.argv[1:] or ["abrir"]
+    if escritorio := "--escritorio" in opciones:
+        opciones.remove("--escritorio")
     try:
         if orden == "abrir" and set(opciones) <= {"--sin-navegador"}:
-            abrir(navegador=not opciones)
+            abrir(navegador=not opciones, escritorio=escritorio)
         elif orden == "cerrar" and not opciones:
             cerrar()
+            if escritorio:
+                notificar("Job Hunter está cerrado.")
         elif orden == "importar" and opciones and set(opciones[1:]) <= {"--sustituir"}:
             importar_datos(opciones[0], sustituir=len(opciones) > 1)
         elif orden == "servir" and not opciones:
@@ -241,10 +290,10 @@ def main() -> int:
             print(__doc__)
             return 2
     except ErrorDeArranque as exc:
-        avisar(str(exc))
+        avisar(str(exc), escritorio)
         return 1
     except OSError as exc:
-        avisar(f"No se pudo completar la operación: {exc}")
+        avisar(f"No se pudo completar la operación: {exc}", escritorio)
         return 1
     return 0
 

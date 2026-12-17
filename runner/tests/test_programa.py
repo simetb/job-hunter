@@ -72,6 +72,17 @@ def test_abrir_y_cerrar(programa):
         pedir(programa.url)
 
 
+def test_tras_actualizar_se_reinicia(programa):
+    assert programa("abrir", "--sin-navegador")[0] == 0
+    marca = programa.casa / "runtime/version"
+    actual = marca.read_text("utf-8")
+    codigo, salida = programa("abrir", "--sin-navegador")
+    assert codigo == 0 and "cerrado" not in salida
+    marca.write_text("0.0.1 /otra", "utf-8")
+    codigo, salida = programa("abrir", "--sin-navegador")
+    assert codigo == 0 and "cerrado" in salida and marca.read_text("utf-8") == actual
+
+
 def test_si_el_programa_muere_el_ejecutor_termina(programa):
     assert programa("abrir", "--sin-navegador")[0] == 0
     candado = programa.casa / "runtime/worker.lock"

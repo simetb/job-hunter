@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Job Hunter
+Comment=Busca empleo y prepara tus solicitudes
+Exec=job-hunter abrir --escritorio
+Icon=job-hunter
+Terminal=false
+StartupNotify=false
+Categories=Office;
+Keywords=empleo;trabajo;ofertas;CV;

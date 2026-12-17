@@ -4,6 +4,26 @@
 
 PoC que busca empleo en LinkedIn y en los portales que elijas con la IA que elijas (Claude Code, Codex o una externa por API) y muestra las ofertas en una web local.
 
+## Instalar
+
+| Sistema | Archivo | Cómo |
+|---|---|---|
+| Windows 10 y 11 | `JobHunter-<versión>-instalar.exe` | Doble clic. No pide permisos de administrador |
+| Debian 12 o posterior, Ubuntu 22.04 o posterior | `job-hunter_<versión>_all.deb` | `sudo apt install ./job-hunter_<versión>_all.deb` |
+| Arch y derivadas | `job-hunter-<versión>-1-any.pkg.tar.zst` | `sudo pacman -U job-hunter-<versión>-1-any.pkg.tar.zst` |
+| Otros | Código | Con Docker, o sin él como se explica abajo |
+
+Crean en el menú «Job Hunter», que lo abre en el navegador, y «Cerrar Job Hunter». Cerrar la pestaña no lo detiene.
+
+- **Windows.** El instalador no está firmado: SmartScreen puede avisar de que la aplicación no es conocida («Más información» → «Ejecutar de todas formas»). Incluye Python y Pango.
+- **Linux.** El primer arranque necesita internet y puede tardar unos minutos: instala las dependencias de Python en tu carpeta de datos. También se abre y se cierra con `job-hunter abrir` y `job-hunter cerrar`.
+- **Actualizar.** Instala la versión nueva encima. Si hay trabajos en marcha en Linux, la anterior sigue abierta hasta que terminen y vuelvas a abrirlo; en Windows, el instalador la cierra.
+- **Desinstalar.** Como cualquier otro programa. Tus datos se conservan en la carpeta que se indica más abajo.
+
+Para construir los instaladores: `python3 instaladores/construir.py`. Quedan en `instaladores/salida`. `instaladores/probar-linux.sh` prueba los de Linux en contenedores limpios de Debian 12 y 13, Ubuntu 22.04 y Arch. La versión está en `VERSION`.
+
+## Usar el código directamente
+
 Hay dos formas de usarlo, con las mismas funciones y en la misma dirección, http://jobhunter.localhost:3000. Es una dirección de tu propio equipo: los navegadores actuales la reconocen sin configurar nada. Si el tuyo no la abre, usa http://localhost:3000. No pueden estar abiertas a la vez.
 
 | | Sin Docker | Con Docker |
@@ -13,7 +33,7 @@ Hay dos formas de usarlo, con las mismas funciones y en la misma dirección, htt
 | Datos | Carpeta de datos del usuario (ver abajo) | `data/`, junto al código |
 | Registro | `runtime/programa.log` | `.runtime/worker.log` y `docker compose logs` |
 
-## Requisitos
+### Requisitos
 
 - Python 3.10 o posterior (en Debian y Ubuntu, también el paquete `python3-venv`).
 - Una IA, la que prefieras: `claude` o `codex` en el PATH, con la sesión iniciada (`claude auth login` o `codex login`), o una [externa por API](#ia-externa-por-api). Aplicar en Chrome requiere Claude Code.

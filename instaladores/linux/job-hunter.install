@@ -1,0 +1,6 @@
+post_install() {
+    echo 'El primer arranque necesita internet: instala las dependencias de Python en tu carpeta de datos.'
+}
+pre_remove() {
+    pkill -TERM -f '/usr/share/job-hunter/programa.py servir' || true
+}

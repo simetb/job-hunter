@@ -1,6 +1,6 @@
 import json
 import os
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -703,7 +703,7 @@ def test_descartar_mientras_se_crea_el_cv(con_cv):
 
 
 def publicacion(dias: int = 1, formato="posts/ana_buscamos-kam-activity-{}-WgNJ", **cambios) -> dict:
-    momento = datetime.now(UTC) - timedelta(days=dias)
+    momento = datetime.now(timezone.utc) - timedelta(days=dias)
     numero = int(momento.timestamp() * 1000) << 22
     url = "https://es.linkedin.com/" + formato.format(numero)
     return oferta(1, id=f"linkedin-{numero}", url=url, como_aplicar="Correo a rrhh@empresa.cl") | cambios
@@ -722,7 +722,7 @@ def test_publicacion(formato):
     o = Oferta.model_validate(publicacion(3, formato, fecha_publicacion="2020-01-01"))
     assert (o.tipo, o.portal, o.clave) == ("publicacion", "LinkedIn", o.id.removeprefix("linkedin-"))
     # La fecha sale del número, no de lo que diga la IA.
-    assert o.fecha_publicacion == (datetime.now(UTC) - timedelta(days=3)).date()
+    assert o.fecha_publicacion == (datetime.now(timezone.utc) - timedelta(days=3)).date()
     assert "?" not in o.url
 
 

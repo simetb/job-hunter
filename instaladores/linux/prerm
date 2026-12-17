@@ -1,0 +1,6 @@
+#!/bin/sh
+# Al desinstalar, cierra el programa. Al actualizar, lo hace él mismo la próxima vez que se abra.
+if [ "$1" = remove ]; then
+    pkill -TERM -f '/usr/share/job-hunter/programa.py servir' || true
+fi
+exit 0

@@ -8,3 +8,8 @@ __pycache__/
 .pytest_cache/
 .venv/
 *.tsbuildinfo
+
+# Construcción de los instaladores
+/instaladores/salida/
+/instaladores/.trabajo/
+/instaladores/.descargas/
