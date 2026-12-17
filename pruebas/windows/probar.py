@@ -25,7 +25,8 @@ import cli  # noqa: E402
 import pdf  # noqa: E402
 from sistema import grupo_propio, matar_arbol, salida_utf8  # noqa: E402
 
-RESULTADOS = Path(sys.argv[1])
+RESULTADOS = Path(sys.argv[1]) / time.strftime("%Y%m%d-%H%M%S")  # cada pasada conserva los suyos
+RESULTADOS.mkdir(parents=True)
 MODELOS = {"claude": "claude-sonnet-5-5", "codex": "gpt-6.2-sol"}
 OFERTA = "https://www.chiletrabajos.cl/trabajo/analista-comercial-3948278"
 informe: dict = {}
@@ -34,6 +35,7 @@ informe: dict = {}
 def prueba(nombre: str):
     def decorar(funcion):
         print(f"\n== {nombre}", flush=True)
+        (RESULTADOS / "en-curso.txt").write_text(nombre, "utf-8")
         inicio = time.monotonic()
         try:
             resultado = funcion()
@@ -83,7 +85,18 @@ def _():
 def _():
     entorno = os.environ | {"PYTHONUTF8": "1"}
     entorno = {k: v for k, v in entorno.items() if not k.startswith("JOB_HUNTER_")}
-    return correr(sys.executable, "-m", "pytest", "-q", "--tb=short", str(RUNNER / "tests"), limite=600, env=entorno)
+    registro = RESULTADOS / "tests.txt"  # en un archivo: se ve el avance y un hijo colgado no bloquea la lectura
+    orden = [sys.executable, "-u", "-m", "pytest", "-v", "--tb=short", "-o", "faulthandler_timeout=90", str(RUNNER / "tests")]
+    with registro.open("wb") as salida:
+        proceso = subprocess.Popen(
+            orden, stdout=salida, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=entorno, **grupo_propio()
+        )
+        try:
+            codigo = proceso.wait(timeout=300)
+        except subprocess.TimeoutExpired:
+            matar_arbol(proceso)
+            codigo = "agotado el tiempo"
+    return {"codigo": codigo, "salida": registro.read_text("utf-8", "replace")[-3000:]}
 
 
 @prueba("pdf_weasyprint")
@@ -190,4 +203,5 @@ if "--chrome" in sys.argv:
 
 
 shutil.rmtree(TRABAJO, ignore_errors=True)
+(RESULTADOS / "en-curso.txt").write_text("terminado", "utf-8")
 print(f"\nTerminado. Resultados en {RESULTADOS}")
