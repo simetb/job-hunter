@@ -8,3 +8,4 @@ Terminal=false
 StartupNotify=false
 Categories=Office;
 Keywords=empleo;trabajo;ofertas;CV;
+StartupWMClass=job-hunter

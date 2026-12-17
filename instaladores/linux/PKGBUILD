@@ -6,7 +6,8 @@ pkgdesc='Busca empleo y prepara tus solicitudes con la IA que elijas'
 arch=(any)
 license=(custom)
 depends=(python pango harfbuzz ttf-font procps-ng)  # sin ninguna fuente, Pango falla al crear el PDF
-optdepends=('libnotify: avisos al abrir y cerrar desde el menú')
+optdepends=('chromium: mostrarlo en su propia ventana, si no tienes Chrome, Edge ni Brave'
+            'libnotify: avisos al abrir y cerrar desde el menú')
 install=job-hunter.install
 options=(!strip)
 

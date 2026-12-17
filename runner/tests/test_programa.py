@@ -40,6 +40,7 @@ def programa(tmp_path):
             salida.seek(0)
             return codigo, salida.read()
 
+    ejecutar.entorno = entorno
     ejecutar.casa, ejecutar.url, ejecutar.puerto = casa, f"http://localhost:{puerto}", puerto
     yield ejecutar
     ejecutar("cerrar")
@@ -81,6 +82,31 @@ def test_tras_actualizar_se_reinicia(programa):
     marca.write_text("0.0.1 /otra", "utf-8")
     codigo, salida = programa("abrir", "--sin-navegador")
     assert codigo == 0 and "cerrado" in salida and marca.read_text("utf-8") == actual
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="el navegador simulado es un script")
+def test_ventana_propia(programa, tmp_path):
+    """Al cerrar la ventana se cierra el programa, y al revés."""
+    falso = tmp_path / "navegador"
+    falso.write_text(f"#!/bin/sh\necho $$ \"$@\" >> {tmp_path}/ventanas\nexec sleep 60\n")
+    falso.chmod(0o755)
+    programa.entorno["JOB_HUNTER_NAVEGADOR"] = str(falso)
+    candado = programa.casa / "runtime/ventana.lock"
+    abiertas = lambda: (tmp_path / "ventanas").read_text().splitlines() if (tmp_path / "ventanas").exists() else []  # noqa: E731
+
+    assert programa("abrir")[0] == 0
+    assert esperar(lambda: len(abiertas()) == 1, 10)
+    pid, primero, *_ = abiertas()[0].split()
+    assert primero == f"--app=http://jobhunter.localhost:{programa.puerto}/?ventana"
+    os.kill(int(pid), signal.SIGTERM)
+    assert esperar(lambda: not bloqueado(programa.casa / "runtime/programa.lock"), 20)
+
+    assert programa("abrir")[0] == 0
+    assert esperar(lambda: len(abiertas()) == 2 and bloqueado(candado), 10)
+    assert programa("cerrar")[0] == 0
+    assert not bloqueado(candado)
+    with pytest.raises(OSError):
+        os.kill(int(abiertas()[1].split()[0]), 0)
 
 
 def test_si_el_programa_muere_el_ejecutor_termina(programa):

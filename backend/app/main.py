@@ -101,6 +101,10 @@ class Importacion(BaseModel):
     carpeta: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
+class Enlace(BaseModel):
+    url: Annotated[str, Field(max_length=2000, pattern=r"^https?://[^\s\\\"'<>]+$")]
+
+
 class Perfil(BaseModel):
     contenido: str = Field(max_length=MAX_PERFIL)
 
@@ -122,9 +126,14 @@ async def leer_pdf(request: Request, x_nombre: str) -> tuple[bytes, str]:
 
 
 def create_app(
-    data_dir: Path, token: str, puerto: int = 3000, importar: Callable[[Path], object] | None = None
+    data_dir: Path,
+    token: str,
+    puerto: int = 3000,
+    importar: Callable[[Path], object] | None = None,
+    abrir_enlace: Callable[[str], object] | None = None,
 ) -> FastAPI:
-    """`importar` copia los datos de otra instalación; solo existe en la versión sin Docker."""
+    """Lo que solo existe en la versión sin Docker: `importar` copia los datos de otra instalación y
+    `abrir_enlace` abre una dirección en el navegador habitual, cuando la web se ve en su propia ventana."""
     if len(token) < 32:
         raise RuntimeError("Falta el token del ejecutor; arranca la aplicación con su orden de inicio")
 
@@ -165,6 +174,16 @@ def create_app(
         if importar is None:
             raise HTTPException(404, "Esta instalación no puede importar datos.")
         store.importar(lambda: importar(Path(datos.carpeta)))
+        return Response(status_code=204)
+
+    @app.post("/api/installation/open-link", status_code=204)
+    def abrir_en_el_navegador(datos: Enlace) -> Response:
+        if abrir_enlace is None:
+            raise HTTPException(404, "Esta instalación no puede abrir enlaces.")
+        # Sin cifrar, solo los documentos de esta misma aplicación.
+        if not datos.url.startswith(("https://", *(f"{origen}/api/" for origen in origenes))):
+            raise HTTPException(422, "Dirección no permitida")
+        abrir_enlace(datos.url)
         return Response(status_code=204)
 
     @app.get("/api/preferences")

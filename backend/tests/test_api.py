@@ -1124,3 +1124,16 @@ def test_ia_externa(api, data):
     assert api.get("/api/tasks").json()[0]["resultado"] == prueba
     api.delete(ruta)
     assert api.get(ruta).json() is None and api.get("/api/tasks").json() == [] and not archivo.exists()
+
+
+def test_enlaces_de_la_ventana(tmp_path, api):
+    ruta = "/api/installation/open-link"
+    assert api.post(ruta, json={"url": "https://x.com"}).status_code == 404
+    abiertos = []
+    cliente = TestClient(create_app(tmp_path, TOKEN, abrir_enlace=abiertos.append), base_url="http://localhost:3000")
+    assert cliente.post(ruta, json={"url": "https://x.com/a?b=1&c"}).status_code == 204
+    propio = "http://jobhunter.localhost:3000/api/cvs/1/pdf"
+    assert cliente.post(ruta, json={"url": propio}).status_code == 204
+    for url in ("http://x.com", "file:///etc/passwd", "javascript:alert(1)", "https://x.com/ --a", "--help"):
+        assert cliente.post(ruta, json={"url": url}).status_code == 422
+    assert abiertos == ["https://x.com/a?b=1&c", propio]

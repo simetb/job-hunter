@@ -13,7 +13,9 @@ PoC que busca empleo en LinkedIn y en los portales que elijas con la IA que elij
 | Arch y derivadas | `job-hunter-<versión>-1-any.pkg.tar.zst` | `sudo pacman -U job-hunter-<versión>-1-any.pkg.tar.zst` |
 | Otros | Código | Con Docker, o sin él como se explica abajo |
 
-Crean en el menú «Job Hunter», que lo abre en el navegador, y «Cerrar Job Hunter». Cerrar la pestaña no lo detiene.
+Crean en el menú «Job Hunter», que lo abre en su propia ventana, y «Cerrar Job Hunter». Al cerrar la ventana también se cierra el programa; si hay trabajos en curso, cuando terminen.
+
+La ventana utiliza el motor de Chrome, Edge, Chromium o Brave, con un perfil aparte; las ofertas se abren en tu navegador habitual. Si no hay ninguno, por ejemplo si solo tienes Firefox, se abre como una web. `job-hunter abrir --navegador` la abre siempre así, y `JOB_HUNTER_NAVEGADOR` indica qué programa utilizar.
 
 - **Windows.** El instalador no está firmado: SmartScreen puede avisar de que la aplicación no es conocida («Más información» → «Ejecutar de todas formas»). Incluye Python y Pango.
 - **Linux.** El primer arranque necesita internet y puede tardar unos minutos: instala las dependencias de Python en tu carpeta de datos. También se abre y se cierra con `job-hunter abrir` y `job-hunter cerrar`.

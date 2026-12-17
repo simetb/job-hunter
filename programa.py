@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Job Hunter sin Docker: un solo programa que sirve la web y ejecuta los trabajos.
 
-    python3 programa.py abrir [--sin-navegador]
+    python3 programa.py abrir [--navegador | --sin-navegador]   en su ventana, en el navegador o sin mostrarlo
     python3 programa.py cerrar
     python3 programa.py importar CARPETA [--sustituir]   copia los datos de otra instalación
 
@@ -50,6 +50,7 @@ os.environ["JOB_HUNTER_API"] = f"http://127.0.0.1:{PUERTO}/api/runner"
 from arranque import ErrorDeArranque, esperar, lanzar_aparte, preparar_token, python_con, responde  # noqa: E402
 from importar import importar  # noqa: E402
 from sistema import DATA, PARADA, RUNTIME, WINDOWS, bloquear, es_root, grupo_propio, matar_arbol, salida_utf8  # noqa: E402
+from ventana import CANDADO_VENTANA, abrir_ventana, motor, ventana_abierta  # noqa: E402
 
 CANDADO = RUNTIME / "programa.lock"
 CIERRE = RUNTIME / "cerrar"  # su existencia pide al programa que termine
@@ -115,7 +116,7 @@ def cerrar_si_es_otra_version() -> None:
     cerrar()
 
 
-def abrir(navegador: bool = True, escritorio: bool = False) -> None:
+def abrir(donde: str = "ventana", escritorio: bool = False) -> None:
     if es_root():
         raise ErrorDeArranque("Utiliza tu usuario normal, sin sudo.")
     cerrar_si_es_otra_version()
@@ -126,8 +127,7 @@ def abrir(navegador: bool = True, escritorio: bool = False) -> None:
             )
         carpeta_web()
         preparar_token()
-        # pythonw.exe no tiene salida, y el registro se perdería.
-        python = Path(sys.executable).with_name("python.exe") if WINDOWS else Path(sys.executable)
+        python = con_salida(sys.executable)
         if not all(importlib.util.find_spec(d) for d in DEPENDENCIAS):
             if escritorio and not (RUNTIME / "venv" / "instalado.txt").exists():
                 notificar("Preparando el primer arranque. Puede tardar unos minutos.")
@@ -141,8 +141,41 @@ def abrir(navegador: bool = True, escritorio: bool = False) -> None:
     elif not esperar(lambda: responde(LOCAL), 30):
         raise ErrorDeArranque(f"Job Hunter está en marcha, pero no responde en {URL}. Revisa {REGISTRO}")
     print(f"Job Hunter disponible en {URL}")
-    if navegador:
+    if donde == "ventana" and motor():
+        lanzar_aparte([str(con_salida(sys.executable)), str(ROOT / "programa.py"), "ventana"], REGISTRO)
+    elif donde:
         webbrowser.open(URL)
+
+
+def con_salida(python: str) -> Path:
+    """pythonw.exe no tiene salida, y el registro se perdería."""
+    return Path(python).with_name("python.exe") if WINDOWS else Path(python)
+
+
+def ventana() -> None:
+    """Muestra la ventana y, al cerrarla, cierra el programa cuando no queden trabajos. Lo lanza `abrir`."""
+    with open(CANDADO_VENTANA, "a") as candado:
+        primera = bloquear(candado)
+        proceso = abrir_ventana(motor() or "", URL)
+        if not primera:  # se añade al navegador de la que ya está abierta, que es la que decide
+            return
+        while proceso.poll() is None:
+            if not en_marcha():
+                matar_arbol(proceso)
+                return
+            time.sleep(0.5)
+    segundos = 0
+    while en_marcha() and not ventana_abierta():
+        try:
+            if segundos % 5 == 0 and not con_trabajos():
+                cerrar()
+                return
+        except (OSError, ValueError):  # se está cerrando
+            pass
+        if segundos == 0:
+            notificar("Hay trabajos en curso. Job Hunter se cerrará cuando terminen.")
+        segundos += 1
+        time.sleep(1)
 
 
 def cerrar() -> None:
@@ -150,6 +183,7 @@ def cerrar() -> None:
         CIERRE.touch()
         if not esperar(lambda: not en_marcha(), 60):
             raise ErrorDeArranque(f"Job Hunter no se cierra. Revisa {REGISTRO}")
+        esperar(lambda: not ventana_abierta(), 15)  # en Windows, retiene archivos del programa
     print("Job Hunter cerrado.")
 
 
@@ -216,7 +250,7 @@ def servir() -> int:
             except (ErrorDeArranque, OSError) as exc:
                 raise Conflicto(str(exc)) from exc
 
-        app = create_app(DATA, preparar_token(), PUERTO, importar_aqui)
+        app = create_app(DATA, preparar_token(), PUERTO, importar_aqui, webbrowser.open)
         servir_web(app, carpeta_web())
         servidor = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PUERTO, access_log=False))
         # Fuera del hilo principal, uvicorn no captura las señales: el orden del cierre se decide aquí.
@@ -276,14 +310,16 @@ def main() -> int:
     if escritorio := "--escritorio" in opciones:
         opciones.remove("--escritorio")
     try:
-        if orden == "abrir" and set(opciones) <= {"--sin-navegador"}:
-            abrir(navegador=not opciones, escritorio=escritorio)
+        if orden == "abrir" and opciones in ([], ["--navegador"], ["--sin-navegador"]):
+            abrir({"--navegador": "navegador", "--sin-navegador": ""}.get("".join(opciones), "ventana"), escritorio)
         elif orden == "cerrar" and not opciones:
             cerrar()
             if escritorio:
                 notificar("Job Hunter está cerrado.")
         elif orden == "importar" and opciones and set(opciones[1:]) <= {"--sustituir"}:
             importar_datos(opciones[0], sustituir=len(opciones) > 1)
+        elif orden == "ventana" and not opciones:
+            ventana()
         elif orden == "servir" and not opciones:
             return servir()
         else:

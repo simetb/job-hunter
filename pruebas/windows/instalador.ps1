@@ -39,9 +39,14 @@ Anotar 'cerrar la copia de pruebas' {
 Anotar 'instalar' { Instalar }
 Anotar 'accesos' { (Get-ChildItem $menu, ([Environment]::GetFolderPath('Desktop')) -Filter '*Job Hunter.lnk').Name -join ', ' }
 Anotar 'abrir' { Abrir }
+Anotar 'ventana propia' {
+    Esperar { $script:v = Get-Process chrome, msedge -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'Job Hunter'; $v } 30
+    $v.ProcessName -join ', '
+}
 Anotar 'ejecutor' { Esperar { (Invoke-RestMethod http://127.0.0.1:3000/api/search).ejecutor_conectado } 30; 'conectado' }
 Anotar 'diagnóstico' {
-    Invoke-RestMethod http://127.0.0.1:3000/api/tasks -Method Post -ContentType 'application/json' -Body '{"tipo":"diagnostico"}' | Out-Null
+    # La aplicación lo lanza sola al abrirse por primera vez.
+    try { Invoke-RestMethod http://127.0.0.1:3000/api/tasks -Method Post -ContentType 'application/json' -Body '{"tipo":"diagnostico"}' | Out-Null } catch { }
     Esperar { $script:t = (Invoke-RestMethod http://127.0.0.1:3000/api/tasks) | Where-Object tipo -eq 'diagnostico'; $t.estado -in 'completada', 'error' } 60
     "$($t.estado) $($t.error) $($t.resultado.agentes | ConvertTo-Json -Compress)"
 }
@@ -62,6 +67,13 @@ print("correcto")
     $s.Trim()
 }
 Anotar 'actualizar con el programa abierto' { Instalar }
+Anotar 'cerrar la ventana cierra el programa' {
+    Abrir | Out-Null
+    Esperar { $script:v = Get-Process chrome, msedge -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'Job Hunter'; $v } 30
+    Start-Sleep 12  # termina la comprobación inicial de los agentes
+    $v | ForEach-Object { $_.CloseMainWindow() } | Out-Null
+    Esperar { -not (Responde) } 40; 'correcto'
+}
 Anotar 'desinstalar' {
     Start-Process "$programa\desinstalar.exe" -ArgumentList '/S' -Wait
     Esperar { -not (Test-Path $programa) } 60

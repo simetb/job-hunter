@@ -51,8 +51,9 @@ def descargar(url: str, huella: str) -> Path:
 
 
 def copiar_programa(destino: Path) -> None:
-    """Los archivos versionados que hacen falta para usarlo, sin tests, y la web compilada."""
-    lista = subprocess.run(["git", "ls-files", "-z", *PROGRAMA], cwd=ROOT, capture_output=True, check=True).stdout
+    """Lo que hace falta para usarlo, sin tests ni archivos ignorados por git, y la web compilada."""
+    orden = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", *PROGRAMA]
+    lista = subprocess.run(orden, cwd=ROOT, capture_output=True, check=True).stdout
     for nombre in filter(None, lista.decode().split("\0")):
         if "/tests/" in nombre:
             continue

@@ -56,6 +56,7 @@ const pdf = (method: string, archivo: File): RequestInit => ({
 })
 
 export const api = {
+  abrirEnlace: (url: string) => pedir<null>('installation/open-link', json('POST', { url })),
   instalacion: () => pedir<{ importar: boolean }>('installation'),
   importar: (carpeta: string) => pedir<null>('installation/import', json('POST', { carpeta })),
   navegador: () => pedir<{ id: string; nombre: string } | null>('browser'),
