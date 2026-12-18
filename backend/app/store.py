@@ -1,10 +1,12 @@
 """Application state in JSON files and the lifecycle of the work."""
 
 import json
+import random
 import threading
 import time
 import uuid
 from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -15,10 +17,12 @@ from .documents import Documents
 from .migration import migrate_data_dir
 from .models import (
     INITIAL_PREFERENCES,
+    OTHER_PORTALS,
     AlreadyApplied,
     Analysis,
     ApiConnection,
-    ApplyReport,
+    ApplyPacing,
+    ApplyOutcome,
     Company,
     CompanyScan,
     ConnectedChrome,
@@ -40,14 +44,21 @@ from .models import (
     SavedPreferences,
     TaskType,
     job_key,
+    pacing_key,
     validate_jobs,
 )
+from .alert_messages import OTHER_WEBSITES, attention_reason, render_alert
+from .apply_migration import migrate_applications
 from .alerts import Alerts
 from .persistence import Conflict, now, write_json
 
 SEARCH_ACTIVE = ("pending", "searching", "filtering")
-IN_QUEUE = ("creating_cv", "awaiting_approval", "pending")  # the agent has not opened the job yet
-IN_PREPARATION = (*IN_QUEUE, "preparing")
+IN_QUEUE = ("creating_cv", "awaiting_review", "queued")  # the agent has not opened the job yet
+IN_PREPARATION = (*IN_QUEUE, "applying")
+SUBMITTED = ("submitted", "interview", "offer", "rejected")
+BATCH_ACTIVE = ("running", "paused")
+MAX_BATCH_JOBS = 50
+KEEP_FINISHED_BATCHES = 20
 TASK_ACTIVE = ("pending", "running")
 MAX_LOGS = 1000
 RUNNER_CONNECTED_S = 10
@@ -57,9 +68,19 @@ MAX_AUTO_COMPARISONS = 3
 
 
 class Store:
-    def __init__(self, data_dir: Path) -> None:
+    def __init__(
+        self,
+        data_dir: Path,
+        clock: Callable[[], datetime] | None = None,
+        rng: random.Random | None = None,
+    ) -> None:
+        """`clock` (timezone-aware) and `rng` can be replaced, for the tests of the pacing."""
         # Data written by the Spanish-named versions is converted before anything reads it.
         migrate_data_dir(data_dir)
+        migrate_applications(data_dir)  # applications from before batches existed
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._rng = rng or random.Random()
+        self.batches_path = data_dir / "batches.json"
         self.preferences_path = data_dir / "preferences.json"
         self.results_path = data_dir / "results.json"
         self.run_path = data_dir / "run.json"
@@ -68,6 +89,7 @@ class Store:
         self.external_ai_path = data_dir / "external-ai.json"
         self.docs = Documents(data_dir)
         self.alerts = Alerts()
+        self.alerts.render = lambda kind, values: render_alert(kind, values, self._language())
         self._lock = threading.RLock()
         self._runner_seen: float | None = None
         self._started = time.monotonic()
@@ -103,6 +125,15 @@ class Store:
 
     def save_provider(self, provider: Provider) -> SavedPreferences:
         return self._update_preferences(ai_provider=provider)
+
+    def _language(self) -> str:
+        try:
+            return self.preferences().language
+        except (OSError, ValueError):
+            return "en"
+
+    def save_notify_on_search_finish(self, enabled: bool) -> SavedPreferences:
+        return self._update_preferences(notify_on_search_finish=enabled)
 
     def save_language(self, language: Language) -> SavedPreferences:
         return self._update_preferences(language=language)
@@ -141,7 +172,8 @@ class Store:
             write_json(self.tasks_path, current)
 
     def _already_applied(self) -> AlreadyApplied:
-        return AlreadyApplied([a["job"] for a in self.applications()])
+        # A skipped job goes back to the results: the person may choose it again.
+        return AlreadyApplied([a["job"] for a in self.applications() if a["status"] != "skipped"])
 
     def results(self) -> dict[str, Any]:
         """Jobs of the last search, without those that already have an application."""
@@ -237,7 +269,7 @@ class Store:
 
     # --- Operations of the local runner ------------------------------------
 
-    def claim(self) -> dict[str, str] | None:
+    def claim(self) -> dict[str, Any] | None:
         """Hand over the next work: search, applications and tasks, in that order."""
         with self._lock:
             self._runner_seen = time.monotonic()
@@ -257,17 +289,8 @@ class Store:
                     "model": run.get("model", ""),
                 }
 
-            applications = self.applications()
-            pending = [a for a in applications if a["status"] == "pending"]
-            if pending:
-                next_one = min(pending, key=lambda a: a["updated"])
-                self._move_to(next_one, "preparing")
-                write_json(self.applications_path, applications)
-                return {
-                    "type": "application",
-                    "id": next_one["id"],
-                    "model": next_one.get("model", ""),
-                }
+            if work := self._claim_application():
+                return work
 
             tasks = self.tasks()
             task = next((t for t in tasks if t["status"] == "pending"), None)
@@ -291,7 +314,7 @@ class Store:
 
     def record_events(self, run_id: str, lines: list[str], filtering: bool) -> None:
         with self._lock:
-            if applications := self._preparing(run_id):
+            if applications := self._applying(run_id):
                 if lines:
                     current = self._find(applications, run_id)
                     current["logs"] = (current["logs"] + lines)[-MAX_LOGS:]
@@ -313,7 +336,7 @@ class Store:
 
     def finish(self, run_id: str, error: str | None, result: Any = None) -> None:
         with self._lock:
-            if applications := self._preparing(run_id):
+            if applications := self._applying(run_id):
                 self._finish_application(self._find(applications, run_id), error, result)
                 write_json(self.applications_path, applications)
                 return
@@ -329,6 +352,11 @@ class Store:
                 error = self._validate_results(run)
             self._close(run, error)
             write_json(self.run_path, run)
+            if self.preferences().notify_on_search_finish:  # as chosen now, not when it started
+                if error is None:
+                    self.alerts.add("search_finished", count=run.get("total") or 0)
+                else:
+                    self.alerts.add("search_failed")
             if error is None and run["preferences"].get("auto_compare", True):
                 self._compare_good_jobs()
 
@@ -348,7 +376,7 @@ class Store:
         run["total"] = len(jobs)
         return None
 
-    # --- Applications ------------------------------------------------------
+    # --- Applications and batches ----------------------------------------------
 
     def applications(self) -> list[dict[str, Any]]:
         with self._lock:
@@ -360,47 +388,259 @@ class Store:
     def _find(items: list[dict[str, Any]], id_: str) -> dict[str, Any] | None:
         return next((i for i in items if i["id"] == id_), None)
 
-    @staticmethod
-    def _move_to(application: dict[str, Any], status: str) -> None:
+    def _stamp(self) -> str:
+        return self._clock().isoformat(timespec="seconds")
+
+    def _today(self) -> str:
+        """The local calendar day, which the daily cap counts."""
+        return self._clock().astimezone().date().isoformat()
+
+    def _move_to(self, application: dict[str, Any], status: str) -> None:
         application["status"] = status
-        application["updated"] = now()
+        application["updated"] = self._stamp()
         application["history"].append({"status": status, "date": application["updated"]})
 
-    def _cv_chosen(self, application: dict[str, Any], require_approval: bool = False) -> None:
-        """Next step once the application has a CV."""
-        if require_approval:
-            self._move_to(application, "awaiting_approval")
-        elif application["job"].get("type") == "post":
-            # There is no form to fill in: apply the way the post says.
-            application["todo"] = [
-                application["job"].get("how_to_apply") or "Check the post for how to submit your application."
-            ]
-            self._move_to(application, "ready")
-        else:
-            self._move_to(application, "pending")
+    # Batches live in batches.json, together with the time each portal may be used again.
 
-    def _preparing(self, id_: str) -> list[dict[str, Any]] | None:
-        """All the applications, if `id_` is the one being prepared."""
+    def _read_batches(self) -> dict[str, Any]:
+        if not self.batches_path.exists():
+            return {"batches": [], "portal_clock": {}}
+        data = json.loads(self.batches_path.read_bytes())
+        return {"batches": data.get("batches", []), "portal_clock": data.get("portal_clock", {})}
+
+    def _write_batches(self, data: dict[str, Any]) -> None:
+        finished = 0
+        kept = []
+        for batch in data["batches"]:  # newest first
+            if batch["status"] not in BATCH_ACTIVE:
+                finished += 1
+                if finished > KEEP_FINISHED_BATCHES:
+                    continue
+            kept.append(batch)
+        write_json(self.batches_path, data | {"batches": kept})
+
+    @staticmethod
+    def _active_batch(data: dict[str, Any]) -> dict[str, Any] | None:
+        return next((b for b in data["batches"] if b["status"] in BATCH_ACTIVE), None)
+
+    def _batch_view(
+        self, batch: dict[str, Any], applications: list[dict[str, Any]], clock: dict[str, str], prefs: SavedPreferences
+    ) -> dict[str, Any]:
+        """The stored batch with what is computed on every read: progress, next job and waiting time."""
+        mine = {a["id"]: a for a in applications if a.get("batch_id") == batch["id"]}
+        progress = {"total": len(batch["job_ids"]), "submitted": 0, "skipped": 0, "needs_attention": 0}
+        progress |= {"queued": 0, "applying": 0}
+        for application in mine.values():
+            status = application["status"]
+            if status in SUBMITTED:
+                progress["submitted"] += 1
+            elif status in IN_QUEUE:
+                progress["queued"] += 1
+            elif status in progress:
+                progress[status] += 1
+        next_id = next((j for j in batch["job_ids"] if j in mine and mine[j]["status"] in IN_QUEUE), None)
+        waiting = None
+        if next_id and batch["status"] == "running":
+            key = pacing_key(Job.model_validate(mine[next_id]["job"]), prefs)
+            until = clock.get(key)
+            if until and datetime.fromisoformat(until) > self._clock():
+                waiting = until
+        view = {k: v for k, v in batch.items() if k != "review_alerted"}
+        return view | {"progress": progress, "next_job_id": next_id, "waiting_until": waiting}
+
+    def batches(self) -> list[dict[str, Any]]:
+        with self._lock:
+            data = self._read_batches()
+            if not data["batches"]:
+                return []
+            applications, prefs = self.applications(), self.preferences()
+            return [self._batch_view(b, applications, data["portal_clock"], prefs) for b in data["batches"]]
+
+    def apply_state(self) -> dict[str, Any]:
+        with self._lock:
+            return {"applications": self.applications(), "batches": self.batches()}
+
+    def _portal_name(self, key: str, prefs: SavedPreferences) -> str:
+        """How the person knows the portal: the name in their list, or "other websites"."""
+        if key == OTHER_PORTALS:
+            return OTHER_WEBSITES.get(prefs.language, OTHER_WEBSITES["en"])
+        return next((p.name for p in prefs.portals if p.domain == key), key)
+
+    def _agent_submissions_today(self, key: str, applications: list[dict[str, Any]]) -> int:
+        today = self._today()
+        return sum(
+            1
+            for a in applications
+            if (s := a.get("submission"))
+            and s["by"] == "agent"
+            and s["portal"] == key
+            and datetime.fromisoformat(s["at"]).astimezone().date().isoformat() == today
+        )
+
+    def _pause_batch(self, batch_id: str, reason: str, portal: str | None = None, resume_on: str | None = None) -> None:
+        data = self._read_batches()
+        batch = next((b for b in data["batches"] if b["id"] == batch_id), None)
+        if batch and batch["status"] == "running":
+            batch.update(
+                status="paused", pause_reason=reason, paused_portal=portal, resume_on=resume_on, updated=self._stamp()
+            )
+            self._write_batches(data)
+
+    def _flag_attention(
+        self,
+        current: dict[str, Any],
+        reason: str,
+        detail: str,
+        questions: list[str] | None = None,
+    ) -> None:
+        """The application cannot go on without the person: pause its batch and raise an alert.
+
+        Changes `current` in memory: the caller writes the applications.
+        """
+        current["attention"] = {
+            "reason": reason,
+            "detail": detail[:500],
+            "questions": [q[:160] for q in (questions or [])[:12]],
+            "at": self._stamp(),
+        }
+        current["submit"] = False
+        self._move_to(current, "needs_attention")
+        if batch_id := current.get("batch_id"):
+            self._pause_batch(batch_id, "needs_attention")
+        job = current["job"]
+        self.alerts.add(
+            "batch_needs_attention",
+            job=job["title"],
+            company=job["company"],
+            reason=attention_reason(reason, self._language()),
+            reason_code=reason,
+            batch_id=batch_id,
+            job_id=current["id"],
+        )
+
+    def _applying(self, id_: str) -> list[dict[str, Any]] | None:
+        """All the applications, if `id_` is the one the agent is working on."""
         applications = self.applications()
         current = self._find(applications, id_)
-        if not current or current["status"] != "preparing":
+        if not current or current["status"] != "applying":
             return None
         self._runner_seen = time.monotonic()
         return applications
 
+    def _claim_application(self) -> dict[str, Any] | None:
+        """The scheduler: the next application of the active batch, if it is its turn."""
+        data = self._read_batches()
+        batch = self._active_batch(data)
+        if batch is None:
+            return None
+        if (
+            batch["status"] == "paused"
+            and batch["pause_reason"] == "daily_limit"
+            and batch["resume_on"]
+            and self._today() >= batch["resume_on"]
+        ):
+            batch.update(status="running", pause_reason=None, paused_portal=None, resume_on=None, updated=self._stamp())
+            self._write_batches(data)
+        if batch["status"] != "running":
+            return None
+
+        applications = self.applications()
+        mine = {a["id"]: a for a in applications if a.get("batch_id") == batch["id"]}
+        if any(a["status"] == "applying" for a in mine.values()):
+            return None  # cannot happen after `_abandon`; defensive
+        job_id = next((j for j in batch["job_ids"] if j in mine and mine[j]["status"] in IN_QUEUE), None)
+        if job_id is None:
+            batch.update(status="completed", finished=self._stamp(), updated=self._stamp())
+            self._write_batches(data)
+            progress = self._batch_view(batch, applications, data["portal_clock"], self.preferences())["progress"]
+            self.alerts.add(
+                "batch_finished",
+                sent=progress["submitted"],
+                skipped=progress["skipped"],
+                failed=progress["needs_attention"],
+                batch_id=batch["id"],
+            )
+            return None
+        current = mine[job_id]
+        job = current["job"]
+        if current["status"] == "awaiting_review":
+            if batch.get("review_alerted") != job_id:
+                batch["review_alerted"] = job_id
+                self._write_batches(data)
+                self.alerts.add(
+                    "batch_awaiting_review", job=job["title"], company=job["company"], batch_id=batch["id"], job_id=job_id
+                )
+            return None
+        if current["status"] != "queued":
+            return None  # the CV is being created: the agent has nothing to do yet
+
+        if job.get("type") == "post":  # there is no form to fill in: the person applies as the post says
+            how = job.get("how_to_apply") or "Check the post for how to submit your application."
+            self._flag_attention(current, "email_application", how)
+            write_json(self.applications_path, applications)
+            return None
+        prefs = self.preferences()
+        key = pacing_key(Job.model_validate(job), prefs)
+        pacing = prefs.apply_pacing.for_key(key)
+        if pacing.daily_cap and self._agent_submissions_today(key, applications) >= pacing.daily_cap:
+            tomorrow = (self._clock().astimezone().date() + timedelta(days=1)).isoformat()
+            self._pause_batch(batch["id"], "daily_limit", key, tomorrow)
+            self.alerts.add(
+                "batch_daily_limit",
+                limit=pacing.daily_cap,
+                portal=self._portal_name(key, prefs),
+                batch_id=batch["id"],
+                resume_on=tomorrow,
+            )
+            return None
+        if (until := data["portal_clock"].get(key)) and self._clock() < datetime.fromisoformat(until):
+            return None  # not yet; tasks such as creating CVs go on meanwhile
+        current["submit"] = True
+        current.pop("previous_attention", None)
+        self._move_to(current, "applying")
+        write_json(self.applications_path, applications)
+        return {"type": "application", "id": job_id, "model": current.get("model", ""), "submit": True}
+
     def _finish_application(self, current: dict[str, Any], error: str | None, result: Any) -> None:
-        if error is None:
-            try:
-                report = ApplyReport.model_validate(result)
-            except ValidationError:
-                error = "Claude did not report a result."
-            else:
-                current["summary"] = report.summary
-                current["todo"] = report.todo
-                self._move_to(current, report.status)
-                return
-        current["error"] = error
-        self._move_to(current, "error")
+        if error is not None:
+            self._flag_attention(current, "error", error)
+            return
+        try:
+            outcome = ApplyOutcome.model_validate(result)
+        except ValidationError:
+            self._flag_attention(current, "error", "Claude did not report a result.")
+            return
+        prefs = self.preferences()
+        key = pacing_key(Job.model_validate(current["job"]), prefs)
+        current["summary"] = outcome.summary[:1500]
+        self._start_wait(key, prefs)  # the agent touched the portal
+        evidence = outcome.evidence
+        if outcome.outcome == "submitted" and evidence and evidence.confirmation_text.strip():
+            current.update(
+                submit=False,
+                attention=None,
+                submission={
+                    "by": "agent",
+                    "at": self._stamp(),
+                    "portal": key,
+                    "evidence": evidence.confirmation_text[:500],
+                    "url": evidence.url[:2000] if evidence.url.startswith("https://") else "",
+                },
+            )
+            self._move_to(current, "submitted")
+        elif outcome.outcome == "submitted":
+            detail = "The portal did not show a confirmation after submitting. Check whether the application was sent."
+            self._flag_attention(current, "no_confirmation", outcome.detail or detail)
+        else:
+            self._flag_attention(current, outcome.reason or "other", outcome.detail, outcome.questions)
+
+    def _start_wait(self, key: str, prefs: SavedPreferences) -> None:
+        """The next run on this portal waits a random time between its minimum and maximum."""
+        pacing = prefs.apply_pacing.for_key(key)
+        seconds = self._rng.uniform(pacing.min_minutes * 60, pacing.max_minutes * 60)
+        data = self._read_batches()
+        data["portal_clock"][key] = (self._clock() + timedelta(seconds=seconds)).isoformat(timespec="seconds")
+        self._write_batches(data)
 
     def _abandon(self, reason: str) -> None:
         """Mark as failed the work the runner left half done (except the search)."""
@@ -414,67 +654,136 @@ class Store:
                 self._cv_finished(task)
 
         applications = self.applications()
-        abandoned = [a for a in applications if a["status"] == "preparing"]
+        abandoned = [a for a in applications if a["status"] == "applying"]
         for application in abandoned:
-            application["error"] = reason
-            self._move_to(application, "error")
+            # It may have been sent: it is never retried by itself.
+            self._flag_attention(
+                application,
+                "interrupted",
+                "The local runner stopped while applying. Check on the portal whether the application was sent.",
+            )
         if abandoned:
             write_json(self.applications_path, applications)
 
-    def prepare_applications(
-        self,
-        requests: list[tuple[str, str | None]],
-        create_cv: bool = False,
-        require_approval: bool = True,
-        redo: bool = False,
-    ) -> None:
-        """Queue applications, new or repeated, as (job, CV) pairs. All or none.
+    # --- Creating a batch ---------------------------------------------------------
 
-        Without a CV it uses the one from the previous preparation or, if it is the first, the
-        default one. With `create_cv` it uses one adapted to each job, created if it does not exist
-        or if `redo` is set, and with `require_approval` it waits for the person to review it.
-        """
+    def create_batch(
+        self,
+        job_ids: list[str],
+        mode: Literal["uninterrupted", "review"],
+        cv: dict[str, Any] | None = None,
+        first: dict[str, Any] | None = None,
+        improvement: dict[str, int] | None = None,
+    ) -> None:
+        """Queue the jobs, in order. All or none. `cv`: {"kind": "existing", "cv_id"} or {"kind": "generated"}."""
         with self._lock:
-            if create_cv and not self.docs.profile():
-                raise Conflict("To create a CV per job, complete your professional profile first.")
+            data = self._read_batches()
+            if self._active_batch(data):
+                raise Conflict("A batch of applications is in progress. Wait for it to finish or stop it.")
+            job_ids = list(dict.fromkeys(job_ids))
+            if not 1 <= len(job_ids) <= MAX_BATCH_JOBS:
+                raise Conflict(f"Choose between 1 and {MAX_BATCH_JOBS} jobs.")
             applications = self.applications()
-            model = self.preferences().models.claude.apply
-            to_create: list[str] = []
-            # Reversed because each one is inserted at the start: they end up in the order requested.
-            for job_id, cv_id in reversed(requests):
+            jobs = {}
+            for job_id in job_ids:
+                jobs[job_id] = self._job(job_id)
                 current = self._find(applications, job_id)
-                if create_cv:
-                    cv = next((c for c in self.docs.cvs() if c["job_id"] == job_id and not redo), None)
-                else:
-                    if current and cv_id is None and current["cv"]:
-                        cv_id = current["cv"]["id"]
-                    cv = self.docs.cv(cv_id)
-                if current is None:
-                    current = {
-                        "id": job_id,
-                        "job": self._job(job_id).model_dump(mode="json"),
-                        "history": [],
-                    }
-                    applications.insert(0, current)
-                elif current["status"] not in ("ready", "needs_action", "error"):
+                if current and current["status"] not in ("skipped", "needs_attention"):
                     raise Conflict(
                         f"The application for \"{current['job']['title']}\" is already in progress or submitted."
                     )
-                current["cv"] = cv and {"id": cv["id"], "name": cv["name"]}
-                current["model"] = model
-                current["require_approval"] = create_cv and require_approval
-                current.update(error=None, summary="", todo=[], logs=[])
-                if cv is None:
-                    to_create.append(job_id)
-                    self._move_to(current, "creating_cv")
-                else:
-                    self._cv_chosen(current, current["require_approval"])
+            if mode == "uninterrupted":
+                if not cv:
+                    raise Conflict("Choose the CV to apply with.")
+                if cv["kind"] == "existing":
+                    self.docs.cv(cv["cv_id"])
+                elif not self.docs.profile():
+                    raise Conflict("To create a CV per job, complete your professional profile first.")
+            else:
+                cv = None
+            if first and first["action"] == "create_cv" and not self.docs.profile():
+                raise Conflict("To create a CV per job, complete your professional profile first.")
+            if first and first["action"] == "continue":
+                self.docs.cv(first["cv_id"])
 
-            for job_id in reversed(to_create):
-                task = self._cv_task(self.tasks(), job_id)
-                if not task or task["status"] not in TASK_ACTIVE:
-                    self.create_task("cv", job_id)
+            model = self.preferences().models.claude.apply
+            batch_id = uuid.uuid4().hex
+            stamp = self._stamp()
+            cvs = self.docs.cvs()
+            profile_changed = self.docs.profile_updated()
+            to_create: list[str] = []
+            # Reversed because each one is inserted at the start: they end up in the order requested.
+            for job_id in reversed(job_ids):
+                current = self._find(applications, job_id)
+                if current is None:
+                    current = {"id": job_id, "job": jobs[job_id].model_dump(mode="json"), "cv": None, "history": []}
+                    applications.insert(0, current)
+                # What it was before, in case the batch is stopped before reaching it.
+                current["previous_attention"] = current.get("attention")
+                current.update(
+                    batch_id=batch_id, submit=False, attention=None, submission=None, summary="", logs=[], model=model
+                )
+                generated = next((c for c in cvs if c["job_id"] == job_id), None)
+                if mode == "review":
+                    suggested = generated or next((c for c in cvs if c["primary"]), None)
+                    current["cv"] = suggested and {"id": suggested["id"], "name": suggested["name"]}
+                    self._move_to(current, "awaiting_review")
+                elif cv["kind"] == "existing":
+                    chosen = self.docs.cv(cv["cv_id"])
+                    current["cv"] = {"id": chosen["id"], "name": chosen["name"]}
+                    self._move_to(current, "queued")
+                elif generated and profile_changed and datetime.fromisoformat(generated["created"]) > profile_changed:
+                    current["cv"] = {"id": generated["id"], "name": generated["name"]}
+                    self._move_to(current, "queued")
+                else:
+                    current["cv"] = None
+                    self._move_to(current, "creating_cv")
+                    to_create.append(job_id)
+            if first:
+                self._decide(self._find(applications, job_ids[0]), first, to_create)
+            self._write_batches(
+                data
+                | {
+                    "batches": [
+                        {
+                            "id": batch_id,
+                            "mode": mode,
+                            "cv": cv,
+                            "job_ids": job_ids,
+                            "status": "running",
+                            "pause_reason": None,
+                            "paused_portal": None,
+                            "resume_on": None,
+                            "improvement": improvement,
+                            "review_alerted": None,
+                            "created": stamp,
+                            "updated": stamp,
+                            "finished": None,
+                        },
+                        *data["batches"],
+                    ]
+                }
+            )
             write_json(self.applications_path, applications)
+            self._create_cvs(to_create)
+
+    def _create_cvs(self, job_ids: list[str]) -> None:
+        for job_id in reversed(job_ids):
+            task = self._cv_task(self.tasks(), job_id)
+            if not task or task["status"] not in TASK_ACTIVE:
+                self.create_task("cv", job_id)
+
+    def _decide(self, current: dict[str, Any], decision: dict[str, Any], to_create: list[str]) -> None:
+        """The person's choice for an application that waits for it. Changes it in memory."""
+        if decision["action"] == "continue":
+            chosen = self.docs.cv(decision["cv_id"])
+            current["cv"] = {"id": chosen["id"], "name": chosen["name"]}
+            self._move_to(current, "queued")
+        else:
+            if not self.docs.profile():
+                raise Conflict("To create a CV per job, complete your professional profile first.")
+            self._move_to(current, "creating_cv")
+            to_create.append(current["id"])
 
     @staticmethod
     def _cv_task(tasks: list[dict[str, Any]], job_id: str) -> dict[str, Any] | None:
@@ -491,46 +800,171 @@ class Store:
         if task["status"] == "completed":
             cv = self.docs.cv(task["result"]["cv_id"])
             current["cv"] = {"id": cv["id"], "name": cv["name"]}
-            self._cv_chosen(current, current["require_approval"])
+            data = self._read_batches()
+            batch = next((b for b in data["batches"] if b["id"] == current.get("batch_id")), None)
+            if batch and batch["mode"] == "uninterrupted":
+                self._move_to(current, "queued")
+            else:  # review: the person sees the CV before it is used
+                self._move_to(current, "awaiting_review")
+                if batch and batch.get("review_alerted") == current["id"]:
+                    batch["review_alerted"] = None
+                    self._write_batches(data)
         else:
-            current["error"] = f"The CV could not be created: {task['error']}"
-            self._move_to(current, "error")
+            self._flag_attention(current, "cv_failed", f"The CV could not be created: {task['error']}")
         write_json(self.applications_path, applications)
 
-    def approve_cvs(self, approved: list[tuple[str, str | None]]) -> None:
-        """The person accepts the CV, or picks another, and the application joins the queue."""
+    # --- Actions of the person ------------------------------------------------------
+
+    def _batch_for_change(self, batch_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        data = self._read_batches()
+        batch = next((b for b in data["batches"] if b["id"] == batch_id), None)
+        if batch is None or batch["status"] not in BATCH_ACTIVE:
+            raise Conflict("That batch is no longer active.")
+        return data, batch
+
+    def pause_batch(self, batch_id: str) -> None:
+        """The job being applied to finishes: an agent is never interrupted halfway through a submission."""
+        with self._lock:
+            data, batch = self._batch_for_change(batch_id)
+            if batch["status"] == "running":
+                batch.update(status="paused", pause_reason="person", paused_portal=None, resume_on=None)
+                batch["updated"] = self._stamp()
+                self._write_batches(data)
+
+    def resume_batch(self, batch_id: str) -> None:
+        with self._lock:
+            data, batch = self._batch_for_change(batch_id)
+            if batch["status"] == "paused":
+                if batch["pause_reason"] == "daily_limit":
+                    prefs, key = self.preferences(), batch["paused_portal"]
+                    cap = prefs.apply_pacing.for_key(key).daily_cap
+                    if cap and self._agent_submissions_today(key, self.applications()) >= cap:
+                        raise Conflict(
+                            f"The daily limit for {self._portal_name(key, prefs)} has been reached. "
+                            "The batch resumes tomorrow, or raise the limit to continue today."
+                        )
+                batch.update(status="running", pause_reason=None, paused_portal=None, resume_on=None)
+                batch["updated"] = self._stamp()
+                self._write_batches(data)
+
+    def stop_batch(self, batch_id: str) -> None:
+        """The jobs not started leave the queue. The one being applied to finishes and is recorded."""
+        with self._lock:
+            data, batch = self._batch_for_change(batch_id)
+            applications, tasks = self.applications(), self.tasks()
+            for job_id in batch["job_ids"]:
+                current = self._find(applications, job_id)
+                if current and current.get("batch_id") == batch_id and current["status"] in IN_QUEUE:
+                    tasks = self._dequeue(applications, current, tasks)
+            batch.update(status="stopped", finished=self._stamp(), updated=self._stamp())
+            self._write_batches(data)
+            write_json(self.applications_path, applications)
+            write_json(self.tasks_path, tasks)
+
+    def _dequeue(
+        self, applications: list[dict[str, Any]], current: dict[str, Any], tasks: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Take an application the agent has not started out of the queue: a new record is deleted, a repeated one
+        goes back to how it was. Returns the tasks, without the CV that was not started yet."""
+        if current["status"] == "creating_cv":
+            task = self._cv_task(tasks, current["id"])
+            # If the AI is already creating it, it finishes and the CV is kept.
+            if task and task["status"] == "pending":
+                tasks = [t for t in tasks if t is not task]
+        history = current["history"]
+        while history and history[-1]["status"] in IN_QUEUE:
+            history.pop()
+        if history:
+            current.update(
+                status=history[-1]["status"],
+                updated=history[-1]["date"],
+                batch_id=None,
+                submit=False,
+                attention=current.pop("previous_attention", None),
+            )
+        else:
+            applications.remove(current)
+        return tasks
+
+    def _awaiting(self, applications: list[dict[str, Any]], job_id: str) -> dict[str, Any]:
+        current = self._find(applications, job_id)
+        if current is None or current["status"] != "awaiting_review":
+            raise Conflict("That application is not waiting for your decision.")
+        return current
+
+    def review(self, job_id: str, decision: dict[str, Any]) -> None:
+        """Review mode: the person chooses the CV for this job, or asks for a recommended one."""
         with self._lock:
             applications = self.applications()
-            for job_id, cv_id in approved:
-                current = self._find(applications, job_id)
-                if current is None or current["status"] != "awaiting_approval":
-                    raise Conflict("That application is no longer awaiting approval.")
-                cv = self.docs.cv(cv_id or current["cv"]["id"])
-                current["cv"] = {"id": cv["id"], "name": cv["name"]}
-                self._cv_chosen(current)
+            current = self._awaiting(applications, job_id)
+            to_create: list[str] = []
+            self._decide(current, decision, to_create)
             write_json(self.applications_path, applications)
+            self._create_cvs(to_create)
 
-    def remove_from_queue(self, job_id: str) -> None:
-        """Cancel an application the agent has not started yet."""
+    def skip(self, job_id: str) -> None:
         with self._lock:
             applications = self.applications()
             current = self._find(applications, job_id)
-            if current is None or current["status"] not in IN_QUEUE:
-                raise Conflict("That application is no longer in the queue.")
+            if current is None:
+                raise Conflict("That application does not exist.")
+            if current["status"] == "applying":
+                raise Conflict("The agent is applying to this job. Wait for it to finish.")
+            if current["status"] not in (*IN_QUEUE, "needs_attention"):
+                raise Conflict("That application cannot be skipped now.")
             if current["status"] == "creating_cv":
                 tasks = self.tasks()
                 task = self._cv_task(tasks, job_id)
-                # If the AI is already creating it, it finishes and the CV is kept.
                 if task and task["status"] == "pending":
-                    tasks.remove(task)
-                    write_json(self.tasks_path, tasks)
-            history = current["history"]
-            while history and history[-1]["status"] in IN_QUEUE:
-                history.pop()
-            if history:  # it was being repeated: back to how it was
-                current.update(status=history[-1]["status"], updated=history[-1]["date"])
+                    write_json(self.tasks_path, [t for t in tasks if t is not task])
+            current.update(attention=None, submit=False)
+            self._move_to(current, "skipped")
+            write_json(self.applications_path, applications)
+
+    def resolve(self, job_id: str, resolution: dict[str, Any]) -> None:
+        """What the person did about an application that needed them: sent it themselves, or try again."""
+        with self._lock:
+            applications = self.applications()
+            current = self._find(applications, job_id)
+            if current is None or current["status"] != "needs_attention":
+                raise Conflict("That application does not need your attention.")
+            if resolution["action"] == "mark_sent":
+                self._mark_sent(current)
             else:
-                applications.remove(current)
+                data = self._read_batches()
+                batch = next((b for b in data["batches"] if b["id"] == current.get("batch_id")), None)
+                if batch is None or batch["status"] not in BATCH_ACTIVE:
+                    raise Conflict("Apply to this job again from its application.")
+                if resolution.get("cv_id") or not current["cv"]:
+                    chosen = self.docs.cv(resolution.get("cv_id"))
+                    current["cv"] = {"id": chosen["id"], "name": chosen["name"]}
+                current["previous_attention"] = current["attention"]
+                current.update(attention=None, submit=False)
+                self._move_to(current, "queued")
+            write_json(self.applications_path, applications)
+
+    def _mark_sent(self, current: dict[str, Any]) -> None:
+        key = pacing_key(Job.model_validate(current["job"]), self.preferences())
+        current.update(
+            attention=None,
+            submit=False,
+            submission={"by": "person", "at": self._stamp(), "portal": key, "evidence": "", "url": ""},
+        )
+        self._move_to(current, "submitted")
+
+    def remove_application(self, job_id: str) -> None:
+        """Delete the record of a skipped job, or of one that needs attention and has no batch going on."""
+        with self._lock:
+            applications = self.applications()
+            current = self._find(applications, job_id)
+            if current is None:
+                raise Conflict("That application does not exist.")
+            data = self._read_batches()
+            active = next((b for b in data["batches"] if b["id"] == current.get("batch_id")), None)
+            inactive = current["status"] == "needs_attention" and (not active or active["status"] not in BATCH_ACTIVE)
+            if current["status"] != "skipped" and not inactive:
+                raise Conflict("Only skipped applications or those that need your attention can be removed.")
+            applications.remove(current)
             write_json(self.applications_path, applications)
 
     def set_status(self, job_id: str, status: ManualStatus) -> None:
@@ -542,10 +976,17 @@ class Store:
                 raise Conflict("That application does not exist.")
             if current["status"] in IN_PREPARATION:
                 raise Conflict("This application is still being prepared.")
-            if current["status"] != status:
-                current["error"] = None
+            if current["status"] == status:
+                return
+            if status == "submitted" and current["status"] in ("needs_attention", "skipped"):
+                self._mark_sent(current)
+            else:
+                current.update(attention=None)
                 self._move_to(current, status)
-                write_json(self.applications_path, applications)
+            write_json(self.applications_path, applications)
+
+    def save_pacing(self, pacing: ApplyPacing) -> SavedPreferences:
+        return self._update_preferences(apply_pacing=pacing)
 
     # --- AI tasks: job analysis, review and CV generation --------------------
 
@@ -705,7 +1146,7 @@ class Store:
     def _improvement(self) -> dict[str, Any] | None:
         return next((t for t in self.tasks() if t["type"] == "improvement"), None)
 
-    def improve(self, job_ids: list[str], apply: bool, require_approval: bool) -> None:
+    def improve(self, job_ids: list[str], apply: bool) -> None:
         """Queue the first round and, before it, the analysis of the jobs that lack one."""
         with self._lock:
             if not self.docs.profile():
@@ -724,7 +1165,7 @@ class Store:
             for item in chosen:
                 if item["job_id"] not in analyzed:
                     self.create_task("analysis", item["job_id"])
-            data = {"jobs": chosen, "apply": apply, "require_approval": require_approval}
+            data = {"jobs": chosen, "apply": apply}
             self.create_task("improvement", improvement=data)
 
     def _accept_improvement(self, task: dict[str, Any], improvement: ProfileImprovement) -> dict[str, Any]:
@@ -746,8 +1187,12 @@ class Store:
             jobs.append(job.model_dump() | {"initial_match": chosen["initial_match"]})
         return improvement.model_dump() | {"jobs": jobs}
 
-    def finish_improvement(self, job_ids: list[str]) -> None:
-        """Save the draft as the profile and create a new CV for each of `job_ids`."""
+    def finish_improvement(self, job_ids: list[str]) -> dict[str, Any] | None:
+        """Save the draft as the profile and create a new CV for each of `job_ids`.
+
+        If the improvement was started to apply, only the profile is saved (the CVs are decided in
+        the batch, after the profile has improved) and the data to reopen the batch dialog is returned.
+        """
         with self._lock:
             improvement = self._improvement()
             if improvement is None:
@@ -756,6 +1201,16 @@ class Store:
                 raise Conflict("Wait for the AI to finish this round.")
             if not improvement["result"]:
                 raise Conflict("There is no draft to save yet.")
+            if improvement["apply"]:
+                jobs = improvement["result"]["jobs"]
+                draft = {
+                    "job_ids": [j["job_id"] for j in improvement["jobs"]],
+                    "before": round(sum(j["initial_match"] for j in jobs) / len(jobs)),
+                    "after": round(sum(j["match"] for j in jobs) / len(jobs)),
+                }
+                self.docs.replace_profile(improvement["result"]["profile"])
+                write_json(self.tasks_path, [t for t in self.tasks() if t["type"] != "improvement"])
+                return draft
             job_ids = list(dict.fromkeys(job_ids))
             if not set(job_ids) <= {j["job_id"] for j in improvement["jobs"]}:
                 raise Conflict("One of the jobs is not part of this improvement.")
@@ -765,15 +1220,11 @@ class Store:
                 for t in self.tasks()
             ):
                 raise Conflict("A CV is already being created for one of the jobs. Wait for it to finish.")
-            if job_ids and improvement["apply"]:
-                self.prepare_applications(
-                    [(j, None) for j in job_ids], True, improvement["require_approval"], redo=True
-                )
-            else:
-                for job_id in job_ids:
-                    self.create_task("cv", job_id)
+            for job_id in job_ids:
+                self.create_task("cv", job_id)
             self.docs.replace_profile(improvement["result"]["profile"])
             write_json(self.tasks_path, [t for t in self.tasks() if t["type"] != "improvement"])
+            return None
 
     def discard_improvement(self) -> None:
         with self._lock:

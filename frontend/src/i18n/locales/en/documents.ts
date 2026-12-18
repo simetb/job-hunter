@@ -1,24 +1,11 @@
 // CVs, profile, interview, improvement, applications, settings, portals, companies, external AI, browser.
 export const documents = {
   // Applications
-  'applications.stage.ready': 'Ready',
   'applications.stage.submitted': 'Submitted',
   'applications.stage.interview': 'Interview',
   'applications.stage.offer': 'Offer',
   'applications.progress': 'Progress',
   'applications.cv': 'CV: {name}',
-  'applications.pendingData': 'Information still to be completed:',
-  'applications.awaitingCv': 'The AI has created a CV for this job. Review it before continuing.',
-  'applications.viewCv': 'View CV',
-  'applications.approve': 'Approve and continue',
-  'applications.discard': 'Discard application',
-  'applications.readyPost': 'Send your CV through the stated channel and mark the application as submitted.',
-  'applications.readyJob': 'Review the application in Chrome, submit it and mark it here as submitted.',
-  'applications.notSubmitted': 'Not submitted',
-  'applications.removeFromQueueLabel': 'Remove {title} from the queue',
-  'applications.removeFromQueue': 'Remove from queue',
-  'applications.changeCv': 'Change CV',
-  'applications.prepareAgain': 'Prepare again',
   'applications.viewPost': 'View post on {portal}',
   'applications.viewJob': 'View on {portal}',
   'applications.log': 'Log ({count})',
@@ -29,35 +16,7 @@ export const documents = {
   'applications.count.offer': 'With an offer',
   'applications.count.rejected': 'Rejected',
   'applications.section': 'Applications',
-  'applications.awaitingMany': '{count} CVs are waiting for your approval.',
-  'applications.approveAll': 'Approve all {count}',
 
-  // ApplyDialog
-  'applyDialog.title.one': 'Apply to 1 job',
-  'applyDialog.title.other': 'Apply to {count} jobs',
-  'applyDialog.cvLegend': 'CV to use',
-  'applyDialog.default': 'Use the default CV',
-  'applyDialog.defaultDesc':
-    '“{name}”, except for jobs that already have their own CV or for which another one has been selected.',
-  'applyDialog.noCv': 'No CV is available.',
-  'applyDialog.create': 'Create a CV for each job',
-  'applyDialog.createDesc':
-    'The AI tailors it to each job using the data in your profile. It takes longer and uses more of your quota.',
-  'applyDialog.needsProfile': 'Requires your professional profile. Complete it in “CV and profile”.',
-  'applyDialog.improve': 'Maximise the match first',
-  'applyDialog.improveMax': 'Available for up to {max} jobs.',
-  'applyDialog.improveDesc':
-    'The AI analyses the jobs and asks you once about what is missing from your profile. It then creates a CV for each one. This option uses the most quota.',
-  'applyDialog.reviewLegend': 'CV review',
-  'applyDialog.askApproval': 'Ask for my approval',
-  'applyDialog.askApprovalDesc': 'Each CV waits in “Applications” until you approve it.',
-  'applyDialog.noApproval': 'Continue without approval',
-  'applyDialog.noApprovalDesc': 'Claude attaches each CV as soon as it has been created.',
-  'applyDialog.note':
-    'Claude fills in the portal applications in your Chrome and stops before submitting them. For posts, the stated way to apply is shown. You always submit the application yourself.',
-  'applyDialog.cancel': 'Cancel',
-  'applyDialog.continue': 'Continue',
-  'applyDialog.apply': 'Apply',
 
   // Browser
   'browser.heading': 'Chrome for applying',
@@ -177,11 +136,7 @@ export const documents = {
   'improvement.viewProfile': 'View the full profile',
   'improvement.finishNow': 'You can finish now or answer the pending questions first.',
   'improvement.noMoreQuestions': 'There are no more questions: this is the maximum achievable with your experience.',
-  'improvement.approvalRequired': 'Each CV will wait for your approval in “Applications”.',
-  'improvement.approvalNotRequired': 'The applications will be prepared without waiting for your approval.',
   'improvement.backup': 'A copy of the previous profile is kept in the data folder (profile.previous.md).',
-  'improvement.saveApply.one': 'Save the profile, create the CV and apply',
-  'improvement.saveApply.other': 'Save the profile, create {count} CVs and apply',
   'improvement.saveCreate.one': 'Save the profile and create the CV',
   'improvement.saveCreate.other': 'Save the profile and create {count} CVs',
   'improvement.saveOnly': 'Save only the profile',

@@ -156,6 +156,43 @@ class Models(BaseModel):
     api: ApiModels = ApiModels()
 
 
+class Pacing(BaseModel):
+    """How fast the agent applies on one portal: minutes between applications and a cap per day."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    min_minutes: int = Field(ge=1, le=240)
+    max_minutes: int = Field(ge=1, le=240)
+    daily_cap: int | None = Field(default=None, ge=1, le=500)  # None: no cap
+
+    @model_validator(mode="after")
+    def ordered(self) -> "Pacing":
+        if self.max_minutes < self.min_minutes:
+            raise ValueError("the maximum minutes are below the minimum")
+        return self
+
+
+LINKEDIN_PACING = Pacing(min_minutes=3, max_minutes=6, daily_cap=25)
+OTHER_PACING = Pacing(min_minutes=1, max_minutes=2, daily_cap=None)
+OTHER_PORTALS = "other"  # pacing key of company websites and portals without an entry
+MAX_PACING_PORTALS = 20
+
+
+class ApplyPacing(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Key: domain of a portal in the person's list (or "linkedin.com").
+    portals: Annotated[dict[Domain, Pacing], Field(max_length=MAX_PACING_PORTALS)] = {
+        LINKEDIN.domain: LINKEDIN_PACING
+    }
+    other: Pacing = OTHER_PACING  # any portal without an entry, and company websites
+
+    def for_key(self, key: str) -> Pacing:
+        if key in self.portals:
+            return self.portals[key]
+        return LINKEDIN_PACING if key == LINKEDIN.domain else self.other
+
+
 SearchType = Literal["jobs", "posts"]
 Language = Literal["en", "es"]  # language of the user interface
 
@@ -189,6 +226,8 @@ class SavedPreferences(BaseModel):
     auto_compare: bool = True
     models: Models = Models()
     language: Language = "en"
+    notify_on_search_finish: bool = True
+    apply_pacing: ApplyPacing = ApplyPacing()
 
     def model_for(self, use: Literal["search", "analysis", "cv"]) -> str:
         return getattr(getattr(self.models, self.ai_provider), use)
@@ -330,18 +369,44 @@ class Job(BaseModel):
 ManualStatus = Literal["submitted", "interview", "offer", "rejected"]
 
 
+def pacing_key(job: Job, prefs: SavedPreferences) -> str:
+    """Whose pace limits the job: the person's portal that contains it, LinkedIn, or `other`."""
+    for portal in prefs.portals:
+        if portal.contains(job.host):
+            return portal.domain
+    return LINKEDIN.domain if LINKEDIN.contains(job.host) else OTHER_PORTALS
+
+
 # AI texts are trimmed instead of rejecting the whole result.
 AiText = Annotated[str, BeforeValidator(lambda v: v.strip()[:2000] if isinstance(v, str) else v)]
 RequiredAiText = Annotated[AiText, Field(min_length=1)]
 Percentage = Annotated[int, Field(ge=0, le=100)]
 
 
-class ApplyReport(BaseModel):
-    """What the agent reports when it finishes preparing an application."""
+AgentReason = Literal[
+    "salary", "cover_letter", "assessment", "login_required", "captcha", "unknown_question",
+    "external_site", "email_application", "closed", "cv_upload", "no_confirmation", "other",
+]  # fmt: skip
+# Besides those the agent reports, the backend sets: cv_failed, interrupted, error and legacy.
+AttentionReason = AgentReason | Literal["cv_failed", "interrupted", "error", "legacy"]
 
-    status: Literal["ready", "needs_action"]
-    summary: AiText
-    todo: list[AiText]
+
+class Evidence(BaseModel):
+    """The confirmation the portal showed after submitting."""
+
+    confirmation_text: AiText
+    url: str = ""
+
+
+class ApplyOutcome(BaseModel):
+    """What the agent reports when it finishes working on an application."""
+
+    outcome: Literal["submitted", "needs_attention"]
+    reason: AgentReason | None = None  # needs_attention without a reason is "other"
+    detail: AiText = ""
+    questions: list[AiText] = []
+    summary: AiText = ""
+    evidence: Evidence | None = None
 
 
 TaskType = Literal[

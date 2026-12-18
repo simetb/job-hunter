@@ -1,12 +1,18 @@
 import type {
+  AppAlert,
   Cv,
   Company,
   ExternalAi,
   SearchState,
   ManualStatus,
   NewTask,
-  BatchOptions,
-  JobCvPair,
+  ApplyPacing,
+  ApplyState,
+  Batch,
+  BatchDraft,
+  NewBatch,
+  Resolution,
+  ReviewDecision,
   Template,
   Portal,
   Preferences,
@@ -59,7 +65,11 @@ const pdf = (method: string, file: File): RequestInit => ({
 
 export const api = {
   openLink: (url: string) => request<null>('installation/open-link', json('POST', { url })),
-  installation: () => request<{ can_import: boolean }>('installation'),
+  installation: () => request<{ can_import: boolean; desktop_alerts: boolean }>('installation'),
+  alerts: () => request<AppAlert[]>('alerts'),
+  alertSeen: (id: string) => request<null>(`alerts/${id}/seen`, { method: 'POST' }),
+  saveNotifyOnSearchFinish: (enabled: boolean) =>
+    request<Preferences>('preferences/notify-on-search-finish', json('PUT', { enabled })),
   importData: (folder: string) => request<null>('installation/import', json('POST', { folder })),
   browser: () => request<{ id: string; name: string } | null>('browser'),
   forgetBrowser: () => request<null>('browser', { method: 'DELETE' }),
@@ -93,24 +103,33 @@ export const api = {
   discardDraft: () => request<Task[]>('profile/draft', { method: 'DELETE' }),
   tasks: () => request<Task[]>('tasks'),
   createTask: (task: NewTask) => request<Task[]>('tasks', json('POST', task)),
-  improve: (jobIds: string[], apply: boolean, requireApproval: boolean) =>
-    request<Task[]>('improvements', json('POST', { job_ids: jobIds, apply, require_approval: requireApproval })),
+  improve: (jobIds: string[], apply: boolean) =>
+    request<Task[]>('improvements', json('POST', { job_ids: jobIds, apply })),
   finishImprovement: (jobIds: string[]) =>
-    request<{ profile: string; tasks: Task[]; applications: Application[] }>('improvements/save', json('POST', { job_ids: jobIds })),
+    request<{ profile: string; tasks: Task[]; applications: Application[]; batch_draft: BatchDraft | null }>(
+      'improvements/save',
+      json('POST', { job_ids: jobIds }),
+    ),
   discardImprovement: () => request<Task[]>('improvements', { method: 'DELETE' }),
   removeEvaluation: (job: string) => request<Task[]>(`evaluations/${job}`, { method: 'DELETE' }),
   searchState: () => request<SearchState>('search'),
   startSearch: () => request<SearchState>('search', { method: 'POST' }),
   applications: () => request<Application[]>('applications'),
-  prepareApplication: (jobId: string, cv_id: string) =>
-    request<Application[]>('applications', json('POST', { job_id: jobId, cv_id })),
-  prepareApplications: (applications: JobCvPair[], options: BatchOptions) =>
-    request<Application[]>('applications/batch', json('POST', { applications, ...options })),
-  approveCvs: (applications: JobCvPair[]) =>
-    request<Application[]>('applications/approve', json('POST', { applications })),
-  removeFromQueue: (id: string) => request<Application[]>(`applications/${id}`, { method: 'DELETE' }),
+  batches: () => request<Batch[]>('batches'),
+  createBatch: (batch: NewBatch) => request<ApplyState>('batches', json('POST', batch)),
+  pauseBatch: (id: string) => request<ApplyState>(`batches/${id}/pause`, { method: 'POST' }),
+  resumeBatch: (id: string) => request<ApplyState>(`batches/${id}/resume`, { method: 'POST' }),
+  stopBatch: (id: string) => request<ApplyState>(`batches/${id}/stop`, { method: 'POST' }),
+  reviewApplication: (id: string, decision: ReviewDecision) =>
+    request<ApplyState>(`applications/${id}/review`, json('POST', decision)),
+  skipApplication: (id: string) => request<ApplyState>(`applications/${id}/skip`, { method: 'POST' }),
+  resolveApplication: (id: string, resolution: Resolution) =>
+    request<ApplyState>(`applications/${id}/resolve`, json('POST', resolution)),
+  removeApplication: (id: string) => request<ApplyState>(`applications/${id}`, { method: 'DELETE' }),
   setApplicationStatus: (id: string, status: ManualStatus) =>
-    request<Application[]>(`applications/${id}`, json('PATCH', { status })),
+    request<ApplyState>(`applications/${id}`, json('PATCH', { status })),
+  savePacing: (pacing: ApplyPacing) =>
+    request<Preferences>('preferences/pacing', json('PUT', { apply_pacing: pacing })),
   results: () => request<Results>('results'),
 }
 

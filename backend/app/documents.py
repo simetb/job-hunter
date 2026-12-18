@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -104,6 +105,12 @@ class Documents:
 
     def profile(self) -> str:
         return self._profile.read_text("utf-8") if self._profile.exists() else ""
+
+    def profile_updated(self) -> datetime | None:
+        """When the profile last changed (the file's modification time), or None if there is none."""
+        if not self._profile.exists():
+            return None
+        return datetime.fromtimestamp(self._profile.stat().st_mtime, timezone.utc)
 
     def replace_profile(self, content: str) -> None:
         """Save a profile written by the AI and keep a copy of the previous one."""

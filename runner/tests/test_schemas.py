@@ -25,7 +25,7 @@ SCHEMA_MODEL = {
     "portals": models.PortalScan,
     "profile": models.CvProfile,
     "review": models.Review,
-    "apply": models.ApplyReport,
+    "apply": models.ApplyOutcome,
     "evaluation": models.JobDetails,
 }
 

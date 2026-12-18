@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import {
-  suggestedCv,
   isTaskActive,
   type Cv,
+  type NewBatch,
   type NewTask,
+  type Preferences,
   type Application,
   type Task,
   type EvaluationTask,
@@ -11,6 +12,7 @@ import {
 import { useI18n } from '../i18n'
 import { TaskStatus } from './TaskStatus'
 import { JobCard } from './JobCard'
+import { Collapsible } from './Collapsible'
 
 interface Props {
   evaluations: EvaluationTask[]
@@ -19,10 +21,11 @@ interface Props {
   cvs: Cv[]
   tasks: Task[]
   hasProfile: boolean
-  onPrepare: (id: string, cv: string) => void
+  prefs: Preferences
+  onStartBatch: (batch: NewBatch) => Promise<string | null>
   onMissingDocument: (reason: string) => void
   onTask: (task: NewTask) => Promise<boolean>
-  onImprove: (jobs: string[], apply: boolean, requireApproval: boolean) => Promise<boolean>
+  onImprove: (jobs: string[], apply: boolean) => Promise<boolean>
   onRemove: (id: string) => void
   onViewApplications: () => void
 }
@@ -35,7 +38,8 @@ export function Evaluate({
   cvs,
   tasks,
   hasProfile,
-  onPrepare,
+  prefs,
+  onStartBatch,
   onMissingDocument,
   onTask,
   onImprove,
@@ -47,7 +51,6 @@ export function Evaluate({
   const [text, setText] = useState('')
   const [withText, setWithText] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [chosenCv, setChosenCv] = useState<Record<string, string>>({})
 
   const evaluate = async (e: FormEvent) => {
     e.preventDefault()
@@ -109,12 +112,12 @@ export function Evaluate({
       </form>
 
       {evaluations.length > 0 && (
+        <Collapsible id="evaluate.list" level="h3" title={t('evaluate.list')} count={evaluations.length} defaultOpen>
         <ul className="divide-line border-line divide-y border-t">
           {evaluations.toReversed().map((evaluation) => {
             const { id, result } = evaluation
             const key = evaluation.job_id ?? ''
             const job = result?.job
-            const cv = cvs.find((c) => c.id === chosenCv[key]) ?? (job && suggestedCv(job, cvs))
             return (
               <li key={id} className="py-2">
                 {!job && (
@@ -138,16 +141,15 @@ export function Evaluate({
                     <JobCard
                       job={job}
                       currency={currency}
-                      application={applications.find((p) => p.id === key)}
-                      cv={cv}
+                      application={applications.find((p) => p.id === key && p.status !== 'skipped')}
+                      prefs={prefs}
                       cvs={cvs}
                       tasks={tasks.filter((task) => task.job_id === key)}
                       hasProfile={hasProfile}
-                      onChooseCv={(chosen) => setChosenCv((current) => ({ ...current, [key]: chosen }))}
-                      onPrepare={(chosen) => onPrepare(key, chosen)}
+                      onStartBatch={onStartBatch}
                       onMissingDocument={onMissingDocument}
                       onTask={onTask}
-                      onImprove={() => onImprove([key], false, true)}
+                      onImprove={() => onImprove([key], false)}
                       onViewApplications={onViewApplications}
                     />
                   </ul>
@@ -178,6 +180,7 @@ export function Evaluate({
             )
           })}
         </ul>
+        </Collapsible>
       )}
     </section>
   )

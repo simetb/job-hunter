@@ -264,7 +264,7 @@ def serve() -> int:
             except (StartupError, OSError) as exc:
                 raise Conflict(str(exc)) from exc
 
-        app = create_app(DATA, ensure_token(), PORT, import_here, webbrowser.open)
+        app = create_app(DATA, ensure_token(), PORT, import_here, webbrowser.open, desktop_alert)
         serve_web(app, web_dir())
         server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PORT, access_log=False))
         # Outside the main thread uvicorn does not catch signals: the shutdown order is decided here.
@@ -302,6 +302,56 @@ def notify(message: str) -> None:
     """Desktop notification. Not needed on Windows: nothing has to be installed on first launch."""
     if program := shutil.which("notify-send"):
         subprocess.run([program, "--icon=job-hunter", "--app-name=Job Hunter", "Job Hunter", message], check=False)
+
+
+def desktop_alert(kind: str, text: str) -> None:
+    """Native notification for an app alert. Runs in a thread: it must never block the request."""
+    threading.Thread(target=_show_alert, args=(text,), daemon=True).start()
+
+
+def _show_alert(text: str) -> None:
+    try:
+        if WINDOWS:
+            _windows_toast(text)
+        elif sys.platform == "darwin":
+            script = "on run argv\ndisplay notification (item 1 of argv) with title \"Job Hunter\"\nend run"
+            subprocess.run(["osascript", "-e", script, text], check=False, timeout=15)
+        else:
+            notify(text)
+    except Exception as exc:  # noqa: BLE001 - a notification must never break the app
+        print(f"The notification could not be shown: {exc}", flush=True)
+
+
+# The installer registers this identifier (HKCU\Software\Classes\AppUserModelId): Windows needs it to show toasts of a desktop app.
+APP_USER_MODEL_ID = "JobHunter.App"
+
+TOAST_SCRIPT = r"""
+$Text = $env:JOB_HUNTER_TOAST_TEXT
+$AppId = $env:JOB_HUNTER_TOAST_APP
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$xml.LoadXml('<toast><visual><binding template="ToastGeneric"><text></text><text></text></binding></visual></toast>')
+$nodes = $xml.GetElementsByTagName('text')
+$nodes.Item(0).AppendChild($xml.CreateTextNode('Job Hunter')) | Out-Null
+$nodes.Item(1).AppendChild($xml.CreateTextNode($Text)) | Out-Null
+$toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($AppId).Show($toast)
+"""
+
+
+def _windows_toast(text: str) -> None:
+    import ctypes
+
+    # The text goes in the environment, never inside the script: nothing in it can be run.
+    command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", TOAST_SCRIPT]
+    env = os.environ | {"JOB_HUNTER_TOAST_TEXT": text, "JOB_HUNTER_TOAST_APP": APP_USER_MODEL_ID}
+    result = subprocess.run(command, check=False, timeout=20, capture_output=True, env=env,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if result.returncode != 0:  # no toast support (old Windows, blocked PowerShell): non-blocking message box
+        threading.Thread(
+            target=lambda: ctypes.windll.user32.MessageBoxW(None, text, "Job Hunter", 0x40), daemon=True
+        ).start()
 
 
 def warn(message: str, desktop: bool) -> None:

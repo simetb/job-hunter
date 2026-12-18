@@ -27,17 +27,6 @@ export const core = {
   'api.backendError': 'The backend responded with error {status}.',
 
   // Labels of the type constants
-  'applicationStatus.creating_cv': 'Creating CV',
-  'applicationStatus.awaiting_approval': 'CV awaiting approval',
-  'applicationStatus.pending': 'Queued',
-  'applicationStatus.preparing': 'Preparing',
-  'applicationStatus.needs_action': 'Information needed',
-  'applicationStatus.ready': 'Ready to submit',
-  'applicationStatus.error': 'Error',
-  'applicationStatus.submitted': 'Submitted',
-  'applicationStatus.interview': 'Interview',
-  'applicationStatus.offer': 'Offer received',
-  'applicationStatus.rejected': 'Rejected',
   'provider.claude': 'Claude Code',
   'provider.codex': 'Codex',
   'provider.api': 'External AI via API',

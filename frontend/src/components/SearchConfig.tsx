@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, errorMessage } from '../api'
-import type { Cv, Preferences } from '../types'
+import type { Cv, Preferences, Provider } from '../types'
 import { TextList } from './TextList'
 import { Options } from './Options'
 import { ModelSelector } from './ModelSelector'
 import { LanguageSelector } from './LanguageSelector'
+import { askNotificationPermission } from '../notifications'
 import { useI18n, type TranslationKey } from '../i18n'
 
 interface Props {
@@ -14,6 +15,11 @@ interface Props {
   hasProfile: boolean
   onManage: () => void
   onSettings: () => void
+  /** Starts the guided tour. */
+  onTour: () => void
+  /** AIs ready to use, or null while still checking. */
+  configured: Provider[] | null
+  onGettingStarted: () => void
   /** Asks for portals for the saved job titles and locations. */
   onRecommend: () => Promise<void>
   /** Same, for companies. */
@@ -44,6 +50,9 @@ export function SearchConfig({
   hasProfile,
   onManage,
   onSettings,
+  onTour,
+  configured,
+  onGettingStarted,
   onRecommend,
   onRecommendCompanies,
   onSaved,
@@ -53,7 +62,9 @@ export function SearchConfig({
   const form = useRef<HTMLFormElement>(null)
   const [edited, setPrefs] = useState(initial)
   // Portals, companies and language are changed elsewhere, which saves them on its own.
-  const prefs = { ...edited, portals: initial.portals, companies: initial.companies, language: initial.language }
+  const prefs = { ...edited, portals: initial.portals, companies: initial.companies, language: initial.language,
+    notify_on_search_finish: initial.notify_on_search_finish,
+  }
   // The AI is also chosen in "Getting started", which saves it on its own.
   useEffect(() => setPrefs((current) => ({ ...current, ai_provider: initial.ai_provider })), [initial.ai_provider])
   const [busy, setBusy] = useState(false)
@@ -73,6 +84,19 @@ export function SearchConfig({
     const saved = await api.savePreferences(prefs)
     setPrefs(saved)
     onSaved(saved)
+  }
+
+  // Saved at once, like the language: it is not part of the search. The browser permission is asked only now.
+  const toggleNotify = async (enabled: boolean) => {
+    setNotice(null)
+    try {
+      const permission = enabled ? await askNotificationPermission() : 'granted'
+      onSaved(await api.saveNotifyOnSearchFinish(enabled))
+      // Still on: the alert appears inside the app (and on the desktop, when the app has one).
+      if (permission === 'denied') setNotice({ text: t('alerts.permissionDenied'), error: false })
+    } catch (e) {
+      setNotice({ text: errorMessage(e), error: true })
+    }
   }
 
   const withJobs = prefs.search_types.includes('jobs')
@@ -123,17 +147,24 @@ export function SearchConfig({
             <h1>
               <img src="/logo.png" alt="Job Hunter" width={553} height={176} className="h-14 w-auto" />
             </h1>
-            <LanguageSelector onSaved={onSaved} />
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={onTour} title={t('tour.guideTitle')} className="button">
+                {t('tour.guide')}
+              </button>
+              <span data-tour="language">
+                <LanguageSelector onSaved={onSaved} />
+              </span>
+            </div>
           </div>
           <h2 className="text-muted mt-3 text-sm">{t('searchConfig.title')}</h2>
         </header>
 
-        <Options
-          label={t('searchConfig.ai')}
-          single
-          options={labels(t, 'provider', ['claude', 'codex', 'api'] as const)}
-          values={[prefs.ai_provider]}
-          onChange={([aiProvider]) => change({ ai_provider: aiProvider })}
+        <div data-tour="ai" className="space-y-6">
+        <AiChoice
+          configured={configured}
+          selected={prefs.ai_provider}
+          onChange={(aiProvider) => change({ ai_provider: aiProvider })}
+          onGettingStarted={onGettingStarted}
         />
         {prefs.ai_provider === 'api' && (
           <button
@@ -149,6 +180,8 @@ export function SearchConfig({
           models={prefs.models}
           onChange={(models) => change({ models })}
         />
+        </div>
+        <div data-tour="titles" className="space-y-6">
         <TextList
           label={t('searchConfig.jobTitles')}
           values={prefs.job_titles}
@@ -161,6 +194,7 @@ export function SearchConfig({
           onChange={(locations) => change({ locations })}
           example={t('searchConfig.locationsExample')}
         />
+        </div>
         <div>
           <Options
             label={t('searchConfig.searchType')}
@@ -180,7 +214,7 @@ export function SearchConfig({
           )}
         </div>
         {withJobs && (
-          <div>
+          <div data-tour="portals">
             <p className="label">{t('searchConfig.portals')}</p>
             <p className="text-muted text-sm break-words">
               {t('searchConfig.portalsList', { names: prefs.portals.map((p) => p.name).join(', ') })}
@@ -209,7 +243,7 @@ export function SearchConfig({
             </div>
           </div>
         )}
-        <div>
+        <div data-tour="portals">
           <p className="label">{t('searchConfig.companies')}</p>
           <p className="text-muted text-sm break-words">
             {prefs.companies.length
@@ -342,13 +376,26 @@ export function SearchConfig({
         </div>
       </div>
 
-      <div className="border-line bg-panel sticky bottom-0 border-t p-5 sm:px-6">
+      <div data-tour="search" className="border-line bg-panel sticky bottom-0 border-t p-5 sm:px-6">
         <p
           role={notice?.error ? 'alert' : 'status'}
           className={`mb-3 text-sm ${notice?.error ? 'text-danger' : 'text-muted'} empty:hidden`}
         >
           {notice?.text ?? (unsaved ? t('searchConfig.unsavedHint') : '')}
         </p>
+        <label className="text-muted mb-3 flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={initial.notify_on_search_finish}
+            onChange={(e) => void toggleNotify(e.target.checked)}
+            className="size-4 shrink-0"
+          />
+          <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </svg>
+          {t('alerts.notifyOnSearchFinish')}
+        </label>
         <div className="flex gap-3">
           <button
             disabled={busy || !unsaved}
@@ -372,5 +419,67 @@ export function SearchConfig({
         </div>
       </div>
     </form>
+  )
+}
+
+const link = 'hover:text-accent block text-sm underline underline-offset-4'
+
+/** Offers only the configured AIs; never switches the saved one on its own. */
+function AiChoice({
+  configured,
+  selected,
+  onChange,
+  onGettingStarted,
+}: {
+  configured: Provider[] | null
+  selected: Provider
+  onChange: (provider: Provider) => void
+  onGettingStarted: () => void
+}) {
+  const { t } = useI18n()
+  const name = (provider: Provider) => t(`searchConfig.provider.${provider}`)
+  if (!configured) return <p className="text-muted text-sm">{t('aiChoice.checking')}</p>
+  if (!configured.length) {
+    return (
+      <div>
+        <p className="label">{t('searchConfig.ai')}</p>
+        <p className="text-muted text-sm">{t('aiChoice.none')}</p>
+        <button type="button" onClick={onGettingStarted} className={link}>
+          {t('aiChoice.noneLink')}
+        </button>
+      </div>
+    )
+  }
+  const missing = !configured.includes(selected)
+  return (
+    <div className="space-y-2">
+      {configured.length === 1 && !missing ? (
+        <div>
+          <p className="label">{t('searchConfig.ai')}</p>
+          <p className="text-sm">{name(configured[0])}</p>
+        </div>
+      ) : (
+        <Options
+          label={t('searchConfig.ai')}
+          single
+          options={Object.fromEntries(configured.map((p) => [p, name(p)])) as Record<Provider, string>}
+          values={missing ? [] : [selected]}
+          onChange={([provider]) => onChange(provider)}
+        />
+      )}
+      {missing && (
+        <div role="alert" className="border-danger text-danger rounded-md border px-3 py-2 text-sm">
+          <p>{t('aiChoice.notConfigured', { provider: name(selected) })}</p>
+          <button type="button" onClick={onGettingStarted} className="mt-1 underline underline-offset-4">
+            {t('aiChoice.setUpAgain', { provider: name(selected) })}
+          </button>
+        </div>
+      )}
+      {configured.length < 3 && (
+        <button type="button" onClick={onGettingStarted} className={link}>
+          {t('aiChoice.addAnother')}
+        </button>
+      )}
+    </div>
   )
 }

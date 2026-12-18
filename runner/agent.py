@@ -3,7 +3,7 @@
 
     agent.py search <ai> [model]                 generates data/results.json
     agent.py task <ai> <id> [model]              task from data/tasks.json
-    agent.py apply <job id> [model]              application from data/applications.json
+    agent.py apply <job id> [model]              application from data/applications.json (applies and submits)
 
 Progress goes to stdout. On failure, the last line is "ERROR: reason" and the exit code is non-zero.
 Tasks and applications end with "RESULT: {json}".
@@ -149,7 +149,9 @@ def search(provider: str, model: str = "") -> None:
     types = prefs["search_types"]
     primary = next((cv["id"] for cv in read_data("cvs.json", []) if cv["primary"]), None)
     cv = cv_text(primary) if primary else ""
-    applied = [only(a["job"], "title", "company", "url") for a in read_data("applications.json", [])[:200]]
+    # A skipped job goes back to the results, so the search may offer it again.
+    records = [a for a in read_data("applications.json", []) if a.get("status") != "skipped"]
+    applied = [only(a["job"], "title", "company", "url") for a in records[:200]]
 
     prompt = load_prompt("agent")
     if "posts" in types:
@@ -399,8 +401,12 @@ def check_chrome(model: str) -> None:
     print(f"RESULT: {compact({'name': name[:80]})}")
 
 
+def capped(text: Any, limit: int) -> str:
+    return cli.one_line(text or "")[:limit] if isinstance(text, str) else ""
+
+
 def apply(job_id: str = "", model: str = "") -> None:
-    """Prepare the application in the user's Chrome, with Claude Code and without submitting it."""
+    """Apply in the user's Chrome, with Claude Code, and submit if the backend authorised it."""
     if not re.fullmatch(r"[0-9]{6,20}|[0-9a-f]{16}", job_id):
         raise Failure("Invalid job identifier.")
     cli.check("claude")
@@ -408,7 +414,12 @@ def apply(job_id: str = "", model: str = "") -> None:
     record = next((a for a in read_data("applications.json", []) if a["id"] == job_id), None)
     if record is None:
         raise Failure(f"Job {job_id} is not in applications.json.")
-    job = only(record["job"], "title", "company", "location", "portal", "url")
+    # The record is the authority: only a batch sets `submit`, when it is this application's turn.
+    if record.get("submit") is not True or record.get("status") != "applying":
+        raise Failure("This application was not authorised for submission.")
+    job = only(record["job"], "title", "company", "location", "portal", "url", "type")
+    if job["type"] == "post":  # applied to by the person, as the post says
+        raise Failure("This application was not authorised for submission.")
     if not (job["url"] or "").startswith("https://"):
         raise Failure("The job has no valid link.")
 
@@ -426,23 +437,39 @@ def apply(job_id: str = "", model: str = "") -> None:
     prompt = load_prompt("apply") + browser_choice() + preamble() + f"Job URL: {job['url']}\n"
     prompt += f"File to attach: {attachment}\n\n"
     prompt += block("job", json.dumps(job, ensure_ascii=False, indent=2)) + "\n"
-    prompt += block("cv.pdf", text or "(no readable text)")
+    prompt += block("cv.pdf", text or "(no readable text)") + "\n" + profile_block()
 
-    print(f"[start] Preparing application {job_id} in Chrome")
+    print(f"[start] Applying to {job_id} in Chrome")
     allowed = ",".join(f"{cli.CHROME}{t}" for t in CHROME)
     extra = [
         "--safe-mode", "--chrome", "--add-dir", str(folder), "--tools", "ToolSearch", "--allowedTools", allowed,
     ]  # fmt: skip
     output = cli.run("claude", prompt, SCHEMAS / "apply.schema.json", run_dir, extra, model)
-    if not isinstance(output, dict) or not isinstance(output.get("todo"), list):
+    if not isinstance(output, dict) or output.get("outcome") not in ("submitted", "needs_attention"):
+        if isinstance(output, dict) and ai_error(output):  # it could not even reach the job
+            remember_browser(output, run_dir)
+            raise Failure(ai_error(output))
         raise Failure(BAD_FORMAT.format("claude"))
     remember_browser(output, run_dir)
     if error := ai_error(output):
         raise Failure(error)
+    evidence = output.get("evidence")
+    if isinstance(evidence, dict):
+        url = capped(evidence.get("url"), 2000)
+        evidence = {
+            "confirmation_text": capped(evidence.get("confirmation_text"), 500),
+            "url": url if url.startswith("https://") else "",
+        }
+    else:
+        evidence = None
+    questions = output.get("questions") if isinstance(output.get("questions"), list) else []
     result = {
-        "status": output.get("status"),
-        "summary": (output.get("summary") or "")[:1500],
-        "todo": [p[:160] for p in output["todo"][:12]],
+        "outcome": output["outcome"],
+        "reason": output.get("reason"),
+        "detail": capped(output.get("detail"), 500),
+        "questions": [capped(q, 160) for q in questions[:12] if isinstance(q, str)],
+        "summary": capped(output.get("summary"), 1500),
+        "evidence": evidence,
     }
     print(f"RESULT: {compact(result)}")
 

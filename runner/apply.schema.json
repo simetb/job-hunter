@@ -1,17 +1,100 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["error", "status", "summary", "todo", "browser"],
+  "required": [
+    "error",
+    "outcome",
+    "reason",
+    "detail",
+    "questions",
+    "summary",
+    "evidence",
+    "browser"
+  ],
   "properties": {
-    "error": { "type": ["string", "null"] },
-    "status": { "type": "string", "enum": ["ready", "needs_action"] },
-    "summary": { "type": "string" },
-    "todo": { "type": "array", "items": { "type": "string" } },
-    "browser": {
-      "type": ["object", "null"],
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "submitted",
+        "needs_attention"
+      ]
+    },
+    "reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "salary",
+        "cover_letter",
+        "assessment",
+        "login_required",
+        "captcha",
+        "unknown_question",
+        "external_site",
+        "email_application",
+        "closed",
+        "cv_upload",
+        "no_confirmation",
+        "other",
+        null
+      ]
+    },
+    "detail": {
+      "type": "string"
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "summary": {
+      "type": "string"
+    },
+    "evidence": {
+      "type": [
+        "object",
+        "null"
+      ],
       "additionalProperties": false,
-      "required": ["id", "name"],
-      "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
+      "required": [
+        "confirmation_text",
+        "url"
+      ],
+      "properties": {
+        "confirmation_text": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      }
+    },
+    "browser": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
     }
   }
 }

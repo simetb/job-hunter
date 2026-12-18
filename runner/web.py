@@ -1,6 +1,7 @@
 """Reads public pages for the external AI. It identifies itself as Job Hunter and does not evade blocks."""
 
 import ipaddress
+import random
 import re
 import socket
 import time
@@ -14,7 +15,9 @@ from urllib.parse import parse_qsl, quote, urldefrag, urlencode, urljoin, urlspl
 USER_AGENT = "JobHunter/1.0"
 MAX_BYTES = 3 * 1024 * 1024
 MAX_PART = 10_000
-PAUSE_S = 10
+PAGE_PAUSE_S = (3.0, 6.0)  # random wait between consecutive page opens
+BACKOFF_S = (30, 60, 120)  # repeated 429 on the same host; the last one is the cap
+MAX_RETRY_AFTER_S = 300
 RETRIES = 3
 DOMAIN = re.compile(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,24}")
 TRACKING = re.compile(r"utm_|trk|gclid|fbclid|mc_|refid|trackingid|position$|pagenum$", re.IGNORECASE)
@@ -111,7 +114,15 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
 class Web:
     """Opens pages of the given domains and their subdomains or, without any, any public website."""
 
-    def __init__(self, domains: Iterable[str] | None) -> None:
+    def __init__(
+        self,
+        domains: Iterable[str] | None,
+        sleep: Callable[[float], None] = time.sleep,
+        uniform: Callable[[float, float], float] = random.uniform,
+    ) -> None:
+        self._sleep, self._uniform = sleep, uniform
+        self._opened_any = False
+        self._throttled: dict[str, int] = {}  # consecutive 429 answers per host
         self.domains = None if domains is None else list(domains)
         self.pages_opened = 0
         self._seen: set[str] = set()
@@ -143,6 +154,9 @@ class Web:
         url = quote(urldefrag(url.strip())[0], safe="%/:=&?~#+!$,;'@()*[]")
         if url not in self._pages:
             self._check(url)
+            if self._opened_any:
+                self._sleep(self._uniform(*PAGE_PAUSE_S))
+            self._opened_any = True
             self.pages_opened += 1
             self._pages[url] = self._read(url, on_wait)
         text = self._pages[url]
@@ -153,6 +167,7 @@ class Web:
 
     def _read(self, url: str, on_wait: Callable[[], None]) -> str:
         request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept-Language": "es,en;q=0.7"})
+        host = urlsplit(url).hostname or ""
         for attempt in range(RETRIES + 1):
             try:
                 with self._opener.open(request, timeout=20) as response:
@@ -161,11 +176,12 @@ class Web:
                         raise Unavailable(f"the content is not a text page ({content_type}).")
                     charset = response.headers.get_content_charset() or "utf-8"
                     final, body = response.geturl(), response.read(MAX_BYTES)
+                self._throttled.pop(host, None)
                 break
             except urllib.error.HTTPError as exc:
                 if exc.code == 429 and attempt < RETRIES:
                     on_wait()
-                    time.sleep(PAUSE_S)
+                    self._sleep(self._backoff(host, exc))
                     continue
                 raise Unavailable(f"the website answered HTTP {exc.code}.") from exc
             except (OSError, ValueError) as exc:
@@ -181,3 +197,14 @@ class Web:
         reader.feed(text)
         self._seen |= {_link_key(e) for e in reader.links}
         return reader.result()
+
+    def _backoff(self, host: str, error: urllib.error.HTTPError) -> float:
+        """Seconds to wait after a 429: 30, 60, then 120 for the same host, or Retry-After if larger (max 300)."""
+        count = self._throttled.get(host, 0)
+        self._throttled[host] = count + 1
+        wait = float(BACKOFF_S[min(count, len(BACKOFF_S) - 1)])
+        try:
+            asked = float((error.headers.get("Retry-After") if error.headers else None) or 0)
+        except ValueError:  # an HTTP date is not honoured
+            asked = 0
+        return min(max(wait, asked), MAX_RETRY_AFTER_S)

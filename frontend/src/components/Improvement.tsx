@@ -3,6 +3,7 @@ import { useI18n } from '../i18n'
 import { isTaskActive, type ImprovedJob, type Answer, type Task, type ImprovementTask } from '../types'
 import { InterviewForm } from './Interview'
 import { TaskStatus } from './TaskStatus'
+import { Collapsible } from './Collapsible'
 
 const TARGET = 'improvement:target'
 
@@ -46,9 +47,8 @@ function Row({ name, rated, target, chosen, onChoose }: RowProps) {
       </div>
       {rated?.reason && <p className="text-muted leading-relaxed">{translateServerMessage(rated.reason)}</p>}
       {rated && rated.gaps.length > 0 && (
-        <details>
-          <summary className="hover:text-accent">{t('improvement.gaps', { count: rated.gaps.length })}</summary>
-          <ul className="mt-2 space-y-2">
+        <Collapsible id="improvement.gaps" level="h4" title={t('improvement.gaps', { count: rated.gaps.length })} defaultOpen={false}>
+          <ul className="space-y-2">
             {rated.gaps.map((p) => (
               <li key={p.requirement}>
                 {p.requirement}
@@ -56,7 +56,7 @@ function Row({ name, rated, target, chosen, onChoose }: RowProps) {
               </li>
             ))}
           </ul>
-        </details>
+        </Collapsible>
       )}
     </li>
   )
@@ -83,6 +83,9 @@ export function Improvement({ task, tasks, onAnswer, onFinish, onDiscard }: Prop
   const questions = result?.questions ?? []
   const several = jobs.length > 1
   const chosen = jobs.map((o) => o.job_id).filter((id) => !excluded.has(id))
+  const rated = result?.jobs ?? []
+  const average = (pick: (o: ImprovedJob) => number) =>
+    Math.round(rated.reduce((sum, o) => sum + pick(o), 0) / Math.max(rated.length, 1))
   const toAnalyze = tasks.filter(
     (other) => other.type === 'analysis' && isTaskActive(other) && jobs.some((o) => o.job_id === other.job_id),
   ).length
@@ -103,6 +106,14 @@ export function Improvement({ task, tasks, onAnswer, onFinish, onDiscard }: Prop
         </p>
       </div>
 
+      {task.apply && result && rated.length > 0 && (
+        <p className="tabular-nums">
+          <span className="text-muted">{t('improvement.average')} </span>
+          <span className="text-muted">{average((o) => o.initial_match)}% → </span>
+          <span className="text-accent text-lg font-semibold">{average((o) => o.match)}%</span>
+        </p>
+      )}
+
       <div>
         <label className="flex flex-wrap items-center gap-3">
           {t('improvement.target')}
@@ -120,7 +131,8 @@ export function Improvement({ task, tasks, onAnswer, onFinish, onDiscard }: Prop
           />
           <span className="w-10 tabular-nums">{target}%</span>
         </label>
-        <ul className="divide-line border-line mt-3 divide-y border-y">
+        <Collapsible id="improvement.jobs" level="h3" title={t('improvement.jobs')} count={jobs.length} className="mt-3">
+        <ul className="divide-line border-line divide-y border-y">
           {jobs.map(({ job_id: id, job }) => (
             <Row
               key={id}
@@ -129,7 +141,7 @@ export function Improvement({ task, tasks, onAnswer, onFinish, onDiscard }: Prop
               target={target}
               chosen={!excluded.has(id)}
               onChoose={
-                several && result && !active
+                several && result && !active && !task.apply
                   ? (checked) =>
                       setExcluded((current) => {
                         const added = new Set(current)
@@ -142,6 +154,7 @@ export function Improvement({ task, tasks, onAnswer, onFinish, onDiscard }: Prop
             />
           ))}
         </ul>
+        </Collapsible>
       </div>
 
       {toAnalyze > 0 && task.status === 'pending' ? (
@@ -163,45 +176,56 @@ export function Improvement({ task, tasks, onAnswer, onFinish, onDiscard }: Prop
 
       {result && !active && (
         <div className="border-line space-y-4 border-t pt-6">
-          <h3 className="font-medium">{t('improvement.changes')}</h3>
           {result.changes.length > 0 ? (
-            <ul className="max-w-prose list-disc space-y-1 pl-5 leading-relaxed">
-              {result.changes.map((c) => (
-                <li key={c}>{c}</li>
-              ))}
-            </ul>
+            <Collapsible id="improvement.changes" level="h3" title={t('improvement.changes')} count={result.changes.length}>
+              <ul className="max-w-prose list-disc space-y-1 pl-5 leading-relaxed">
+                {result.changes.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            </Collapsible>
           ) : (
-            <p className="text-muted">{t('improvement.noChanges')}</p>
+            <>
+              <h3 className="font-medium">{t('improvement.changes')}</h3>
+              <p className="text-muted">{t('improvement.noChanges')}</p>
+            </>
           )}
-          <details>
-            <summary className="hover:text-accent">{t('improvement.viewProfile')}</summary>
+          <Collapsible id="improvement.viewProfile" level="h4" title={t('improvement.viewProfile')} defaultOpen={false}>
             <pre
               tabIndex={0}
-              className="bg-panel mt-3 max-h-96 overflow-y-auto rounded-md p-4 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
+              className="bg-panel max-h-96 overflow-y-auto rounded-md p-4 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
             >
               {result.profile}
             </pre>
-          </details>
+          </Collapsible>
           <p className="text-muted max-w-prose leading-relaxed">
             {[
               t(questions.length > 0 ? 'improvement.finishNow' : 'improvement.noMoreQuestions'),
-              task.apply && t(task.require_approval ? 'improvement.approvalRequired' : 'improvement.approvalNotRequired'),
+              task.apply && t('improvement.continueToApply'),
               t('improvement.backup'),
             ]
               .filter(Boolean)
               .join(' ')}
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              disabled={saving || !chosen.length}
-              onClick={() => finish(chosen)}
-              className="button button-accent"
-            >
-              {tPlural(task.apply ? 'improvement.saveApply' : 'improvement.saveCreate', chosen.length)}
-            </button>
-            <button disabled={saving} onClick={() => finish([])} className="button">
-              {t('improvement.saveOnly')}
-            </button>
+            {task.apply ? (
+              <button disabled={saving} onClick={() => finish([])} className="button button-accent">
+                {t('improvement.saveContinue')}
+              </button>
+            ) : (
+              <>
+                <button
+                  disabled={saving || !chosen.length}
+                  onClick={() => finish(chosen)}
+                  className="button button-accent"
+                >
+                  {tPlural('improvement.saveCreate', chosen.length)}
+                </button>
+                <button disabled={saving} onClick={() => finish([])} className="button">
+                  {t('improvement.saveOnly')}
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}

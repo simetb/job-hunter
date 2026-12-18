@@ -2,24 +2,11 @@ import type { documents } from '../en/documents'
 
 export const documentsEs: Partial<typeof documents> = {
   // Applications
-  'applications.stage.ready': 'Preparada',
   'applications.stage.submitted': 'Enviada',
   'applications.stage.interview': 'Entrevista',
   'applications.stage.offer': 'Oferta',
   'applications.progress': 'Progreso',
   'applications.cv': 'CV: {name}',
-  'applications.pendingData': 'Datos pendientes de completar:',
-  'applications.awaitingCv': 'La IA ha creado un CV para esta oferta. Revísalo antes de continuar.',
-  'applications.viewCv': 'Ver CV',
-  'applications.approve': 'Aprobar y continuar',
-  'applications.discard': 'Descartar propuesta',
-  'applications.readyPost': 'Envía tu CV por el medio indicado y marca la propuesta como enviada.',
-  'applications.readyJob': 'Revisa la solicitud en Chrome, envíala y márcala aquí como enviada.',
-  'applications.notSubmitted': 'Sin enviar',
-  'applications.removeFromQueueLabel': 'Quitar de la cola {title}',
-  'applications.removeFromQueue': 'Quitar de la cola',
-  'applications.changeCv': 'Cambiar CV',
-  'applications.prepareAgain': 'Preparar de nuevo',
   'applications.viewPost': 'Ver publicación en {portal}',
   'applications.viewJob': 'Ver en {portal}',
   'applications.log': 'Registro ({count})',
@@ -30,35 +17,7 @@ export const documentsEs: Partial<typeof documents> = {
   'applications.count.offer': 'Con oferta',
   'applications.count.rejected': 'Rechazadas',
   'applications.section': 'Propuestas aplicadas',
-  'applications.awaitingMany': 'Hay {count} CV esperando tu aprobación.',
-  'applications.approveAll': 'Aprobar los {count}',
 
-  // ApplyDialog
-  'applyDialog.title.one': 'Aplicar a 1 oferta',
-  'applyDialog.title.other': 'Aplicar a {count} ofertas',
-  'applyDialog.cvLegend': 'CV que se utilizará',
-  'applyDialog.default': 'Utilizar el CV por defecto',
-  'applyDialog.defaultDesc':
-    '«{name}», excepto en las ofertas que ya dispongan de un CV propio o en las que se haya seleccionado otro.',
-  'applyDialog.noCv': 'No hay ningún CV disponible.',
-  'applyDialog.create': 'Crear un CV para cada oferta',
-  'applyDialog.createDesc':
-    'La IA lo adapta a cada oferta con los datos de tu perfil. Requiere más tiempo y consume más cuota.',
-  'applyDialog.needsProfile': 'Requiere tu perfil profesional. Complétalo en «CV y perfil».',
-  'applyDialog.improve': 'Maximizar antes la compatibilidad',
-  'applyDialog.improveMax': 'Disponible para un máximo de {max} ofertas.',
-  'applyDialog.improveDesc':
-    'La IA analiza las ofertas y te pregunta una sola vez por lo que falta en tu perfil. Después crea un CV para cada una. Es la opción que más cuota consume.',
-  'applyDialog.reviewLegend': 'Revisión de los CV',
-  'applyDialog.askApproval': 'Solicitar mi aprobación',
-  'applyDialog.askApprovalDesc': 'Cada CV espera en «Propuestas aplicadas» hasta que lo apruebes.',
-  'applyDialog.noApproval': 'Continuar sin aprobación',
-  'applyDialog.noApprovalDesc': 'Claude adjunta cada CV en cuanto está creado.',
-  'applyDialog.note':
-    'Claude completa las solicitudes de los portales en tu Chrome y se detiene antes de enviarlas. En las publicaciones, se muestra el medio indicado para postular. El envío final siempre lo realizas tú.',
-  'applyDialog.cancel': 'Cancelar',
-  'applyDialog.continue': 'Continuar',
-  'applyDialog.apply': 'Aplicar',
 
   // Browser
   'browser.heading': 'Chrome para aplicar',
@@ -177,11 +136,7 @@ export const documentsEs: Partial<typeof documents> = {
   'improvement.viewProfile': 'Ver el perfil completo',
   'improvement.finishNow': 'Puedes terminar ahora o responder antes a las preguntas pendientes.',
   'improvement.noMoreQuestions': 'No hay más preguntas: este es el máximo alcanzable con tu experiencia.',
-  'improvement.approvalRequired': 'Cada CV esperará tu aprobación en «Propuestas aplicadas».',
-  'improvement.approvalNotRequired': 'Las propuestas se prepararán sin esperar tu aprobación.',
   'improvement.backup': 'Se conserva una copia del perfil anterior en la carpeta de datos (profile.previous.md).',
-  'improvement.saveApply.one': 'Guardar el perfil, crear el CV y aplicar',
-  'improvement.saveApply.other': 'Guardar el perfil, crear {count} CV y aplicar',
   'improvement.saveCreate.one': 'Guardar el perfil y crear el CV',
   'improvement.saveCreate.other': 'Guardar el perfil y crear {count} CV',
   'improvement.saveOnly': 'Guardar solo el perfil',

@@ -438,16 +438,16 @@ def _read_json(path: Path) -> Any:
         return None  # unreadable: leave it as it is; the app reports it where it is used
 
 
-def _backup(data_dir: Path) -> Path:
+def _backup(data_dir: Path, prefix: str = BACKUP_PREFIX) -> Path:
     """Copy the whole data dir next to it (not inside it, so a later import does not loop)."""
     stamp = time.strftime("%Y%m%d-%H%M%S")
     parent = data_dir.resolve().parent
-    destination = parent / f"{BACKUP_PREFIX}{stamp}"
-    ignore = shutil.ignore_patterns(f"{BACKUP_PREFIX}*")
+    destination = parent / f"{prefix}{stamp}"
+    ignore = shutil.ignore_patterns("backup-before-*")
     counter = 1
     while destination.exists():
         counter += 1
-        destination = parent / f"{BACKUP_PREFIX}{stamp}-{counter}"
+        destination = parent / f"{prefix}{stamp}-{counter}"
     try:
         shutil.copytree(data_dir, destination, ignore=ignore)
     except OSError:

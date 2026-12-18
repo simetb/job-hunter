@@ -226,3 +226,68 @@ def test_schema_errors():
     data = {"b": [1, True], "c": 1}
     assert list(api.schema_errors(data, schema)) == ["response.b[1] must be integer"]
     assert data == {"a": None, "b": [1, True]}
+
+
+def _fake_web(monkeypatch, answers):
+    """A Web with recorded sleeps whose pages answer with the given HTTP codes (200 after the list)."""
+    import io
+    import urllib.error
+
+    sleeps = []
+    browser = web.Web(["example.com"], sleep=sleeps.append, uniform=lambda a, b: (a + b) / 2)
+    monkeypatch.setattr(web.socket, "getaddrinfo", lambda *_, **__: [(2, 1, 6, "", ("8.8.8.8", 443))])
+    queue = list(answers)
+
+    class Response:
+        headers = type("H", (), {"get_content_type": lambda _: "text/plain", "get_content_charset": lambda _: None})()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def geturl(self):
+            return "https://example.com/"
+
+        def read(self, _):
+            return b"ok"
+
+    def opener(request, **_):
+        code = queue.pop(0) if queue else 200
+        if code == 200:
+            return Response()
+        headers = {"Retry-After": "200"} if code == "retry" else {}
+        raise urllib.error.HTTPError(request.full_url, 429, "x", headers, io.BytesIO())
+
+    monkeypatch.setattr(browser._opener, "open", opener)
+    return browser, sleeps
+
+
+def test_pause_between_pages(monkeypatch):
+    browser, sleeps = _fake_web(monkeypatch, [])
+    browser.open("https://example.com/a")
+    assert sleeps == []
+    browser.open("https://example.com/b")
+    browser.open("https://example.com/b")  # cached: no request, no wait
+    assert sleeps == [4.5]
+
+
+def test_429_backoff_grows_and_resets(monkeypatch):
+    browser, sleeps = _fake_web(monkeypatch, [429, 429, 429])
+    assert "ok" in browser.open("https://example.com/a")
+    assert sleeps == [30, 60, 120]
+    browser._pages.clear()
+    browser._opened_any = False
+    browser._sleep = sleeps.append
+    sleeps.clear()
+    browser._opener.open = _fake_web(monkeypatch, [429])[0]._opener.open
+    browser.open("https://example.com/c")
+    assert sleeps == [30]  # the success reset the counter
+
+
+def test_429_retry_after_is_honoured_up_to_the_cap(monkeypatch):
+    browser, sleeps = _fake_web(monkeypatch, ["retry"])
+    browser.open("https://example.com/a")
+    assert sleeps == [200]
+    assert web.Web(None)._backoff("h", type("E", (), {"headers": {"Retry-After": "9999"}})()) == 300

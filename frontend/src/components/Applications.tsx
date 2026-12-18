@@ -1,40 +1,57 @@
 import { useState } from 'react'
-import { cvUrl } from '../api'
-import { isInPreparation, type Cv, type ManualStatus, type JobCvPair, type Application } from '../types'
+import {
+  isBatchActive,
+  type Application,
+  type ApplicationStatus,
+  type Batch,
+  type Cv,
+  type ManualStatus,
+  type NewBatch,
+  type Preferences,
+  type Task,
+  type Job,
+} from '../types'
+import { Collapsible } from './Collapsible'
 import { ChooseChromeNotice } from './ChooseChromeNotice'
-import { HowToApply } from './HowToApply'
-import { CvSelector } from './CvSelector'
+import { AttentionCard } from './AttentionCard'
+import { BatchPanel, type ApplyActions } from './BatchPanel'
+import { SingleApplyDialog } from './SingleApplyDialog'
 import { formatSalary } from './JobCard'
 import { format, useI18n } from '../i18n'
 
 interface Props {
   applications: Application[]
+  batches: Batch[]
   cvs: Cv[]
+  tasks: Task[]
+  hasProfile: boolean
+  prefs: Preferences
   currency: string
-  onPrepare: (id: string, cv: string) => void
-  onSetStatus: (id: string, status: ManualStatus) => void
-  onApprove: (approved: JobCvPair[]) => void
-  onRemoveFromQueue: (id: string) => void
+  actions: ApplyActions
+  /** Creates a batch; resolves to an error message, or null when it was created. */
+  onStartBatch: (batch: NewBatch) => Promise<string | null>
 }
 
-const STAGES = ['ready', 'submitted', 'interview', 'offer'] as const
+const STAGES = ['submitted', 'interview', 'offer'] as const
 const MANUAL: ManualStatus[] = ['submitted', 'interview', 'offer', 'rejected']
+const IN_PROGRESS: ApplicationStatus[] = ['creating_cv', 'awaiting_review', 'queued', 'applying']
+const NOT_STARTED: ApplicationStatus[] = ['creating_cv', 'awaiting_review', 'queued']
+const DISMISSED = 'job-hunter:dismissed-batch'
 
-const shortDate = (date: string) =>
-  format.date(date, { day: 'numeric', month: 'short' })
+const shortDate = (date: string) => format.date(date, { day: 'numeric', month: 'short' })
 
 /** Furthest stage; a rejected application keeps the one it reached. */
 function stageReached({ status, history }: Application) {
   if (status !== 'rejected') return STAGES.indexOf(status as (typeof STAGES)[number])
   const previous = history.findLast((h) => h.status !== 'rejected')?.status
-  return Math.max(1, STAGES.indexOf(previous as (typeof STAGES)[number]))
+  return Math.max(0, STAGES.indexOf(previous as (typeof STAGES)[number]))
 }
 
 function Stages({ application }: { application: Application }) {
   const { t } = useI18n()
   const reached = stageReached(application)
   return (
-    <ol aria-label={t('applications.progress')} className="grid grid-cols-4 gap-2">
+    <ol aria-label={t('applications.progress')} className="grid grid-cols-3 gap-2">
       {STAGES.map((stage, i) => {
         const date = application.history.findLast((h) => h.status === stage)?.date
         const done = i <= reached
@@ -50,17 +67,24 @@ function Stages({ application }: { application: Application }) {
   )
 }
 
-function Row({ application, cvs, currency, onPrepare, onSetStatus, onApprove, onRemoveFromQueue }: { application: Application } & Omit<Props, 'applications'>) {
+interface RowProps {
+  application: Application
+  batch: Batch | undefined
+  /** The attention card is already shown in the batch panel. */
+  inPanel: boolean
+  cvs: Cv[]
+  currency: string
+  actions: ApplyActions
+  onApplyAgain: (job: Job, cv: string | null) => void
+}
+
+function Row({ application, batch, inPanel, cvs, currency, actions, onApplyAgain }: RowProps) {
   const { t, translateServerMessage } = useI18n()
-  const { id, job, status, error, summary, todo, logs } = application
-  const [chosen, setChosen] = useState<string | null>(null)
-  const cv =
-    cvs.find((c) => c.id === chosen) ?? cvs.find((c) => c.id === application.cv?.id) ?? cvs.find((c) => c.primary)
+  const { id, job, status, summary, logs, submission } = application
   const manual = MANUAL.includes(status as ManualStatus)
-  const busy = isInPreparation(application)
-  const awaitingApproval = status === 'awaiting_approval'
-  const isPost = job.type === 'post'
-  const failure = status === 'error' || status === 'rejected'
+  const busy = status === 'applying'
+  const active = !!batch && isBatchActive(batch)
+  const failure = status === 'needs_attention' || status === 'rejected'
 
   return (
     <li className="space-y-4 py-6">
@@ -78,65 +102,50 @@ function Row({ application, cvs, currency, onPrepare, onSetStatus, onApprove, on
         </p>
       </div>
 
-      <Stages application={application} />
+      {manual && <Stages application={application} />}
 
-      {error && <p className="text-danger max-w-prose text-sm break-words">{translateServerMessage(error)}</p>}
-      {status === 'preparing' && <ChooseChromeNotice logs={logs} />}
-      {!manual && summary && <p className="max-w-prose text-sm leading-relaxed">{translateServerMessage(summary)}</p>}
-      {!manual && isPost && <HowToApply text={job.how_to_apply} />}
-      {!manual && !isPost && todo.length > 0 && (
-        <div className="max-w-prose text-sm leading-relaxed">
-          <p className="font-medium">{t('applications.pendingData')}</p>
-          <ul className="text-muted list-disc pl-5">
-            {todo.map((p) => (
-              <li key={p}>{translateServerMessage(p)}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {awaitingApproval && cv && (
-        <div className="border-accent max-w-prose space-y-3 rounded-lg border p-4 text-sm">
-          <p className="font-medium">{t('applications.awaitingCv')}</p>
-          {cv.warnings.length > 0 && (
-            <ul className="text-muted list-disc space-y-1 pl-5 leading-relaxed">
-              {cv.warnings.map((a) => (
-                <li key={a}>{translateServerMessage(a)}</li>
-              ))}
-            </ul>
+      {submission && (
+        <div className="max-w-prose space-y-1 text-sm leading-relaxed">
+          <p>
+            {t(submission.by === 'agent' ? 'batch.submission.byAgent' : 'batch.submission.byPerson', {
+              date: format.dateTime(submission.at),
+            })}
+          </p>
+          {submission.evidence && (
+            <blockquote className="border-line text-muted border-l-2 pl-3 break-words">
+              {submission.evidence}
+              {submission.url && (
+                <>
+                  {' '}
+                  <a href={submission.url} target="_blank" rel="noopener noreferrer" className="text-accent underline-offset-4 hover:underline">
+                    {t('batch.submission.page')}
+                  </a>
+                </>
+              )}
+            </blockquote>
           )}
-          <CvSelector cvs={cvs} value={cv.id} onChange={setChosen} />
-          <div className="flex flex-wrap items-center gap-2">
-            <a href={cvUrl(cv.id)} target="_blank" rel="noopener" className="button">
-              {t('applications.viewCv')}
-            </a>
-            <button onClick={() => onApprove([{ job_id: id, cv_id: cv.id }])} className="button button-accent">
-              {t('applications.approve')}
-            </button>
-            <button
-              onClick={() => onRemoveFromQueue(id)}
-              className="text-muted hover:text-danger px-2 underline underline-offset-4"
-            >
-              {t('applications.discard')}
-            </button>
-          </div>
         </div>
       )}
-      {status === 'ready' && (
-        <p className="text-muted text-sm">
-          {t(isPost ? 'applications.readyPost' : 'applications.readyJob')}
-        </p>
-      )}
+
+      {busy && <ChooseChromeNotice logs={logs} />}
+      {!manual && summary && <p className="max-w-prose text-sm leading-relaxed">{translateServerMessage(summary)}</p>}
+
+      {status === 'needs_attention' &&
+        (inPanel ? (
+          <p className="text-muted text-sm">{t('batch.attention.inPanel')}</p>
+        ) : (
+          <AttentionCard application={application} batch={batch} cvs={cvs} actions={actions} />
+        ))}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        {!busy && !awaitingApproval && (
+        {manual && (
           <label className="flex items-center gap-2">
             {t('applications.progress')}
             <select
-              value={manual ? status : ''}
-              onChange={(e) => onSetStatus(id, e.target.value as ManualStatus)}
+              value={status}
+              onChange={(e) => actions.setStatus(id, e.target.value as ManualStatus)}
               className="field !w-auto !py-1.5"
             >
-              {!manual && <option value="">{t('applications.notSubmitted')}</option>}
               {MANUAL.map((m) => (
                 <option key={m} value={m}>
                   {t(`applicationStatus.${m}`)}
@@ -145,30 +154,36 @@ function Row({ application, cvs, currency, onPrepare, onSetStatus, onApprove, on
             </select>
           </label>
         )}
-        {(status === 'pending' || status === 'creating_cv') && (
+        {active && NOT_STARTED.includes(status) && (
           <button
-            onClick={() => onRemoveFromQueue(id)}
-            aria-label={t('applications.removeFromQueueLabel', { title: job.title })}
+            onClick={() => actions.skip(id)}
+            aria-label={t('batch.row.skipLabel', { title: job.title })}
             className="text-muted hover:text-foreground underline underline-offset-4"
           >
-            {t('applications.removeFromQueue')}
+            {t('batch.row.skip')}
           </button>
         )}
-        {!busy && !awaitingApproval && !manual && cv && (
+        {status === 'skipped' && (
           <>
-            {isPost && (
-              <a href={cvUrl(cv.id)} target="_blank" rel="noopener" className="button">
-                {t('applications.viewCv')}
-              </a>
-            )}
-            <CvSelector cvs={cvs} value={cv.id} onChange={setChosen} />
             <button
-              onClick={() => onPrepare(id, cv.id)}
-              className="text-muted hover:text-foreground underline underline-offset-4"
+              onClick={() => onApplyAgain(job, application.cv?.id ?? null)}
+              className="button"
             >
-              {t(isPost ? 'applications.changeCv' : 'applications.prepareAgain')}
+              {t('batch.row.applyAgain')}
+            </button>
+            <button
+              onClick={() => actions.remove(id)}
+              aria-label={t('batch.row.removeLabel', { title: job.title })}
+              className="text-muted hover:text-danger underline underline-offset-4"
+            >
+              {t('batch.row.remove')}
             </button>
           </>
+        )}
+        {status === 'needs_attention' && !active && job.type !== 'post' && (
+          <button onClick={() => onApplyAgain(job, application.cv?.id ?? null)} className="button">
+            {t('batch.row.applyAgain')}
+          </button>
         )}
         <a
           href={job.url}
@@ -176,7 +191,7 @@ function Row({ application, cvs, currency, onPrepare, onSetStatus, onApprove, on
           rel="noopener noreferrer"
           className="text-accent underline-offset-4 hover:underline"
         >
-          {t(isPost ? 'applications.viewPost' : 'applications.viewJob', { portal: job.portal })}
+          {t(job.type === 'post' ? 'applications.viewPost' : 'applications.viewJob', { portal: job.portal })}
         </a>
       </div>
 
@@ -195,9 +210,21 @@ function Row({ application, cvs, currency, onPrepare, onSetStatus, onApprove, on
   )
 }
 
-export function Applications({ applications, ...rest }: Props) {
+export function Applications({ applications, batches, cvs, tasks, hasProfile, prefs, currency, actions, onStartBatch }: Props) {
   const { t } = useI18n()
-  if (!applications.length) {
+  const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISSED))
+  const [again, setAgain] = useState<{ job: Job; cv: string | null } | null>(null)
+
+  const activeBatch = batches.find(isBatchActive)
+  // Batches come newest first: the latest finished one stays visible until dismissed.
+  const finished = !activeBatch ? batches.find((b) => !isBatchActive(b) && b.id !== dismissed) : undefined
+  const panelBatch = activeBatch ?? finished
+  const panelBlocked =
+    panelBatch?.status === 'paused' && panelBatch.pause_reason === 'needs_attention'
+      ? applications.find((a) => a.batch_id === panelBatch.id && a.status === 'needs_attention')?.id
+      : undefined
+
+  if (!applications.length && !panelBatch) {
     return (
       <p className="text-muted max-w-prose text-sm leading-relaxed">
         {t('applications.empty')}
@@ -205,43 +232,85 @@ export function Applications({ applications, ...rest }: Props) {
     )
   }
 
-  const count = (...statuses: string[]) => applications.filter((p) => statuses.includes(p.status)).length
-  const summary = [
-    [t('applications.notSubmitted'), count('creating_cv', 'awaiting_approval', 'pending', 'preparing', 'needs_action', 'ready', 'error')],
-    [t('applications.count.submitted'), count('submitted')],
-    [t('applications.count.interview'), count('interview')],
-    [t('applications.count.offer'), count('offer')],
-    [t('applications.count.rejected'), count('rejected')],
+  const count = (...statuses: ApplicationStatus[]) => applications.filter((p) => statuses.includes(p.status)).length
+  const groups = [
+    ['inProgress', t('batch.group.inProgress'), IN_PROGRESS],
+    ['needsAttention', t('batch.group.needsAttention'), ['needs_attention']],
+    ['skipped', t('batch.group.skipped'), ['skipped']],
+    ['submitted', t('applications.count.submitted'), ['submitted']],
+    ['interview', t('applications.count.interview'), ['interview']],
+    ['offer', t('applications.count.offer'), ['offer']],
+    ['rejected', t('applications.count.rejected'), ['rejected']],
   ] as const
 
-  const awaitingApproval = applications.filter((p) => p.status === 'awaiting_approval')
-
   return (
-    <section aria-label={t('applications.section')}>
-      <dl className="border-line flex flex-wrap gap-x-8 gap-y-3 border-b pb-5 text-sm">
-        {summary.map(([name, total]) => (
-          <div key={name} className="flex items-baseline gap-2">
-            <dt className="text-muted">{name}</dt>
-            <dd className="font-semibold tabular-nums">{total}</dd>
-          </div>
-        ))}
-      </dl>
-      {awaitingApproval.length > 1 && (
-        <div className="border-line flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b py-4 text-sm">
-          <p>{t('applications.awaitingMany', { count: awaitingApproval.length })}</p>
-          <button
-            onClick={() => rest.onApprove(awaitingApproval.map((p) => ({ job_id: p.id })))}
-            className="button button-accent"
-          >
-            {t('applications.approveAll', { count: awaitingApproval.length })}
-          </button>
-        </div>
+    <section aria-label={t('applications.section')} className="space-y-6">
+      {panelBatch && (
+        <BatchPanel
+          batch={panelBatch}
+          applications={applications}
+          cvs={cvs}
+          tasks={tasks}
+          hasProfile={hasProfile}
+          prefs={prefs}
+          actions={actions}
+          onDismiss={
+            activeBatch
+              ? undefined
+              : () => {
+                  localStorage.setItem(DISMISSED, panelBatch.id)
+                  setDismissed(panelBatch.id)
+                }
+          }
+        />
       )}
-      <ul className="divide-line divide-y">
-        {applications.map((p) => (
-          <Row key={p.id} application={p} {...rest} />
-        ))}
-      </ul>
+      <div>
+        <dl className="border-line flex flex-wrap gap-x-8 gap-y-3 border-b pb-5 text-sm">
+          {groups.map(([key, name, statuses]) => (
+            <div key={key} className="flex items-baseline gap-2">
+              <dt className="text-muted">{name}</dt>
+              <dd className="font-semibold tabular-nums">{count(...statuses)}</dd>
+            </div>
+          ))}
+        </dl>
+        {groups.map(([key, title, statuses]) => {
+          const items = applications.filter((p) => (statuses as readonly string[]).includes(p.status))
+          if (!items.length) return null
+          return (
+            <Collapsible key={key} id={`applications.${key}`} title={title} count={items.length} className="border-line border-b py-3">
+              <ul className="divide-line divide-y">
+                {items.map((p) => (
+                  <Row
+                    key={p.id}
+                    application={p}
+                    batch={batches.find((b) => b.id === p.batch_id)}
+                    inPanel={p.id === panelBlocked}
+                    cvs={cvs}
+                    currency={currency}
+                    actions={actions}
+                    onApplyAgain={(job, cv) => setAgain({ job, cv })}
+                  />
+                ))}
+              </ul>
+            </Collapsible>
+          )
+        })}
+      </div>
+      {again && (
+        <SingleApplyDialog
+          job={again.job}
+          cvs={cvs}
+          hasProfile={hasProfile}
+          prefs={prefs}
+          assignedCv={again.cv}
+          onCancel={() => setAgain(null)}
+          onStart={async (batch) => {
+            const failure = await onStartBatch(batch)
+            if (!failure) setAgain(null)
+            return failure
+          }}
+        />
+      )}
     </section>
   )
 }

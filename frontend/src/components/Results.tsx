@@ -1,7 +1,18 @@
-import { useState } from 'react'
-import { suggestedCv, type Cv, type NewTask, type Job, type BatchOptions, type JobCvPair, type Application, type Results as ResultsData, type Task } from '../types'
+import { useEffect, useState } from 'react'
+import {
+  MAX_BATCH_JOBS,
+  type ApplyPacing,
+  type Cv,
+  type MatchChange,
+  type NewBatch,
+  type NewTask,
+  type Preferences,
+  type Application,
+  type Results as ResultsData,
+  type Task,
+} from '../types'
 import { useI18n } from '../i18n'
-import { ApplyDialog } from './ApplyDialog'
+import { BatchDialog } from './BatchDialog'
 import { JobCard } from './JobCard'
 
 interface Props {
@@ -12,11 +23,15 @@ interface Props {
   cvs: Cv[]
   tasks: Task[]
   hasProfile: boolean
-  onPrepare: (id: string, cv: string) => void
-  onPrepareMany: (chosen: JobCvPair[], options: BatchOptions) => Promise<boolean>
+  prefs: Preferences
+  /** Creates a batch (saving the pacing first when given); resolves to an error message, or null. */
+  onStartBatch: (batch: NewBatch, pacing?: ApplyPacing | null) => Promise<string | null>
+  /** Result of an improvement started to apply, to reopen the dialog where it was left. */
+  draft: { job_ids: string[]; improvement?: MatchChange } | null
+  onDraftUsed: () => void
   onMissingDocument: (reason: string) => void
   onTask: (task: NewTask) => void
-  onImprove: (jobs: string[], apply: boolean, requireApproval: boolean) => Promise<boolean>
+  onImprove: (jobs: string[], apply: boolean) => Promise<boolean>
   onViewApplications: () => void
 }
 
@@ -28,8 +43,10 @@ export function Results({
   cvs,
   tasks,
   hasProfile,
-  onPrepare,
-  onPrepareMany,
+  prefs,
+  onStartBatch,
+  draft,
+  onDraftUsed,
   onMissingDocument,
   onTask,
   onImprove,
@@ -41,7 +58,6 @@ export function Results({
   const [withoutSalary, setWithoutSalary] = useState(true)
 
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set())
-  const [chosenCv, setChosenCv] = useState<Record<string, string>>({})
   const [choosingCv, setChoosingCv] = useState(false)
 
   const visible = data.jobs.filter((o) => {
@@ -50,12 +66,17 @@ export function Results({
     return max === null ? withoutSalary : max >= Number(salary)
   })
 
-  const cvFor = (job: Job) =>
-    cvs.find((c) => c.id === chosenCv[job.key]) ?? suggestedCv(job, cvs)
-
+  // Skipped jobs come back to the results: they do not count as applied.
+  const ongoing = applications.filter((p) => p.status !== 'skipped')
   // Only those that are visible and have no application yet count.
-  const available = visible.filter((o) => !applications.some((p) => p.id === o.key))
+  const available = visible.filter((o) => !ongoing.some((p) => p.id === o.key))
   const chosen = available.filter((o) => selection.has(o.key))
+  // After improving the match, the dialog reopens with the same jobs, at the second step.
+  const resumed = draft ? data.jobs.filter((o) => draft.job_ids.includes(o.key)) : []
+  // Nothing to resume if those jobs are no longer in the results.
+  useEffect(() => {
+    if (draft && !resumed.length) onDraftUsed()
+  }, [draft, resumed.length, onDraftUsed])
   const all = available.length > 0 && chosen.length === available.length
 
   const select = (id: string, checked: boolean) =>
@@ -65,12 +86,6 @@ export function Results({
       else fresh.delete(id)
       return fresh
     })
-
-  const apply = async (options: BatchOptions) => {
-    const pairs = chosen.map((o) => ({ job_id: o.key, cv_id: cvFor(o)?.id }))
-    await onPrepareMany(pairs, options)
-    setChoosingCv(false)
-  }
 
   return (
     <section aria-label={t('results.aria')}>
@@ -151,12 +166,14 @@ export function Results({
                 {t('results.selectAll')}
               </label>
               <p className="text-muted min-w-0 flex-1 basis-64">
-                {chosen.length
+                {chosen.length > MAX_BATCH_JOBS
+                  ? t('batch.tooManyJobs', { max: MAX_BATCH_JOBS })
+                  : chosen.length
                   ? t('results.selectedHint')
                   : t('results.selectHint')}
               </p>
               <button
-                disabled={!chosen.length}
+                disabled={!chosen.length || chosen.length > MAX_BATCH_JOBS}
                 onClick={() =>
                   cvs.length || hasProfile
                     ? setChoosingCv(true)
@@ -170,15 +187,36 @@ export function Results({
           )}
 
           {choosingCv && (
-            <ApplyDialog
-              total={chosen.length}
-              defaultCv={cvs.find((c) => c.primary)}
+            <BatchDialog
+              jobs={chosen}
+              tasks={tasks}
+              cvs={cvs}
               hasProfile={hasProfile}
+              prefs={prefs}
               onCancel={() => setChoosingCv(false)}
-              onApply={apply}
-              onImprove={async (requireApproval) => {
-                await onImprove(chosen.map((o) => o.key), true, requireApproval)
-                setChoosingCv(false)
+              onImprove={async (ids) => {
+                const started = await onImprove(ids, true)
+                if (started) setChoosingCv(false)
+                return started
+              }}
+              onStart={onStartBatch}
+            />
+          )}
+          {draft && resumed.length > 0 && (
+            <BatchDialog
+              jobs={resumed}
+              tasks={tasks}
+              cvs={cvs}
+              hasProfile={hasProfile}
+              prefs={prefs}
+              improvement={draft.improvement}
+              initialStep={draft.improvement ? 'how' : 'match'}
+              onCancel={onDraftUsed}
+              onImprove={async (ids) => onImprove(ids, true)}
+              onStart={async (batch, pacing) => {
+                const failure = await onStartBatch(batch, pacing)
+                if (!failure) onDraftUsed()
+                return failure
               }}
             />
           )}
@@ -190,18 +228,17 @@ export function Results({
                   key={job.id}
                   job={job}
                   currency={currency}
-                  application={applications.find((p) => p.id === job.key)}
-                  cv={cvFor(job)}
+                  application={ongoing.find((p) => p.id === job.key)}
+                  prefs={prefs}
                   selected={selection.has(job.key)}
-                  onChooseCv={(cv) => setChosenCv((current) => ({ ...current, [job.key]: cv }))}
                   onSelect={(checked) => select(job.key, checked)}
                   cvs={cvs}
                   tasks={tasks.filter((task) => task.job_id === job.key)}
                   hasProfile={hasProfile}
-                  onPrepare={(cv) => onPrepare(job.key, cv)}
+                  onStartBatch={onStartBatch}
                   onMissingDocument={onMissingDocument}
                   onTask={onTask}
-                  onImprove={() => onImprove([job.key], false, true)}
+                  onImprove={() => onImprove([job.key], false)}
                   onViewApplications={onViewApplications}
                 />
               ))}

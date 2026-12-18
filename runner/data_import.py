@@ -26,7 +26,10 @@ OWN = ("profile.md", "cvs.json", "applications.json", "results.json", "template.
 ACTIVE = {
     "run.json": ("pending", "searching", "filtering", "pendiente", "buscando", "filtrando"),
     "tasks.json": ("pending", "running", "pendiente", "en_curso"),
-    "applications.json": ("creating_cv", "pending", "preparing", "creando_cv", "pendiente", "preparando"),
+    "applications.json": (
+        "creating_cv", "queued", "applying",  # current
+        "pending", "preparing", "creando_cv", "pendiente", "preparando",  # previous
+    ),
 }
 
 
@@ -65,6 +68,9 @@ def _migrate(folder: Path) -> None:
     except ImportError:
         return  # the backend migrates the data itself when it opens the data folder
     migrate_data_dir(folder, backup=False)  # `folder` is already a copy
+    from app.apply_migration import migrate_applications
+
+    migrate_applications(folder, backup=False)
 
 
 def import_data(folder: Path, target: Path, replace: bool = False) -> tuple[int, Path | None]:

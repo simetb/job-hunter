@@ -200,9 +200,15 @@ def test_search_includes_cv_and_profile(run_agent, with_documents, tmp_path):
 def apply_job(run_agent, with_documents, tmp_path):
     data = with_documents
     job = {"title": "TITLE-X", "company": "COMPANY-X", "location": "Madrid", "url": "https://www.linkedin.com/jobs/view/1234567"}
-    (data / "applications.json").write_text(json.dumps([{"id": "1234567", "job": job, "cv": {"id": CV_ID}}]))
+    def write(**changes):
+        record = {"id": "1234567", "job": job, "cv": {"id": CV_ID}, "status": "applying", "submit": True} | changes
+        (data / "applications.json").write_text(json.dumps([record]))
 
-    def _apply(output: dict, number: str = "1234567", events: list[dict] | None = None):
+    write()
+
+    def _apply(output: dict, number: str = "1234567", events: list[dict] | None = None, **changes):
+        if changes:
+            write(**changes)
         plan = final_event("claude", output)
         plan["events"] = [*(events or []), *plan["events"]]
         return run_agent("claude", plan, command=["apply", number])[0]
@@ -210,24 +216,66 @@ def apply_job(run_agent, with_documents, tmp_path):
     return _apply
 
 
-def test_prepares_application(apply_job, tmp_path):
-    r = apply_job({"error": None, "status": "ready", "summary": "Done", "todo": ["Salary"]})
+SUBMITTED = {
+    "error": None, "outcome": "submitted", "reason": None, "detail": "", "questions": [], "summary": "Done",
+    "evidence": {"confirmation_text": "Your application was sent to Acme.", "url": "https://www.linkedin.com/jobs/ok"},
+}  # fmt: skip
+
+
+def test_applies_and_submits(apply_job, tmp_path):
+    r = apply_job(SUBMITTED)
     assert r.returncode == 0, r.stdout + r.stderr
     marker, _, result = r.stdout.splitlines()[-1].partition(" ")
     assert marker == "RESULT:"
-    assert json.loads(result) == {"status": "ready", "summary": "Done", "todo": ["Salary"]}
+    assert json.loads(result) == {
+        "outcome": "submitted", "reason": None, "detail": "", "questions": [], "summary": "Done",
+        "evidence": {"confirmation_text": "Your application was sent to Acme.", "url": "https://www.linkedin.com/jobs/ok"},
+    }  # fmt: skip
     prompt = (tmp_path / "stdin").read_text()
-    for text in ("Never submit", "jobs/view/1234567\n", "COMPANY-X", "CV-TEXT", str(Path("run/cv/CV-Íñigo-Peña.pdf"))):
+    for text in ("jobs/view/1234567\n", "COMPANY-X", "CV-TEXT", "PROFILE-TEXT", str(Path("run/cv/CV-Íñigo-Peña.pdf"))):
         assert text in prompt
+    assert "Never submit" not in prompt and "literally" in prompt
     arguments = (tmp_path / "args").read_text()
     assert (tmp_path / "run/cv/CV-Íñigo-Peña.pdf").exists()
     assert "file_upload" in arguments and "javascript_tool" not in arguments
 
 
+def test_reports_what_blocks_the_application(apply_job):
+    output = SUBMITTED | {
+        "outcome": "needs_attention", "reason": "salary", "detail": "x" * 900, "evidence": None,
+        "questions": [f"Question {n} " + "q" * 300 for n in range(20)],
+    }  # fmt: skip
+    r = apply_job(output)
+    result = json.loads(r.stdout.splitlines()[-1].partition(" ")[2])
+    assert (result["outcome"], result["reason"], result["evidence"]) == ("needs_attention", "salary", None)
+    assert len(result["detail"]) == 500 and len(result["questions"]) == 12 and len(result["questions"][0]) == 160
+
+
+def test_evidence_is_capped_and_needs_a_secure_link(apply_job):
+    output = SUBMITTED | {"evidence": {"confirmation_text": "c" * 900, "url": "http://insecure.example/ok"}}
+    result = json.loads(apply_job(output).stdout.splitlines()[-1].partition(" ")[2])
+    assert len(result["evidence"]["confirmation_text"]) == 500 and result["evidence"]["url"] == ""
+
+
+@pytest.mark.parametrize("changes", [{"submit": False}, {"submit": None}, {"status": "queued"}, {"status": "needs_attention"}])
+def test_does_not_apply_without_the_backend_authorising_it(apply_job, tmp_path, changes):
+    r = apply_job(SUBMITTED, **changes)
+    assert r.returncode != 0 and r.stdout.splitlines()[-1] == "ERROR: This application was not authorised for submission."
+    assert not (tmp_path / "args").exists()  # the AI was never launched
+
+
+def test_never_applies_to_a_post(apply_job, tmp_path):
+    post = {"type": "post", "title": "T", "company": "C", "location": "", "url": "https://www.linkedin.com/posts/x-activity-7000000000000000000-abcd"}
+    r = apply_job(SUBMITTED, job=post)
+    assert r.returncode != 0 and "not authorised" in r.stdout
+    assert not (tmp_path / "args").exists()
+
+
 def test_application_error(apply_job):
-    output = {"error": "Chrome not connected", "status": "needs_action", "summary": "", "todo": []}
+    output = SUBMITTED | {"error": "Chrome not connected", "outcome": "needs_attention", "evidence": None}
     r = apply_job(output)
     assert r.returncode != 0 and r.stdout.splitlines()[-1] == "ERROR: Chrome not connected"
+    assert apply_job({"error": None, "summary": ""}).returncode != 0  # no outcome: not taken as submitted
     for number in ("7654321", "1; ls"):
         assert apply_job(output, number).returncode != 0
 
@@ -442,6 +490,18 @@ def test_search_knows_companies_and_already_applied(run_agent, tmp_path):
     assert '<already_applied>\n[{"title":"ALREADY-APPLIED"' in sent
 
 
+def test_search_offers_again_the_jobs_the_person_skipped(run_agent, tmp_path):
+    jobs = [
+        {"status": "submitted", "job": {"title": "SENT-JOB", "company": "X", "url": "u"}},
+        {"status": "skipped", "job": {"title": "SKIPPED-JOB", "company": "X", "url": "v"}},
+    ]
+    (tmp_path / "data/applications.json").write_text(json.dumps(jobs))
+    r, _ = run_agent("claude", final_event("claude", {"error": None, "summary": "", "jobs": []}))
+    assert r.returncode == 0, r.stdout
+    sent = (tmp_path / "stdin").read_text()
+    assert "SENT-JOB" in sent and "SKIPPED-JOB" not in sent
+
+
 @pytest.mark.parametrize("null", ["{{null}}", "${null}", "", " null ", None])
 def test_a_null_written_as_text_is_not_an_error(run_agent, null):
     r, results = run_agent("claude", final_event("claude", {"error": null, "summary": "", "jobs": []}))
@@ -516,7 +576,7 @@ def test_the_log_accepts_loose_text_in_events():
 
 def test_remembers_the_chrome_the_user_chooses(apply_job, tmp_path):
     chrome = {"id": "2bd3e71e-840a-44f5-9c0f-3704115e0ab5", "name": "Laptop"}
-    output = {"error": None, "status": "ready", "summary": "", "todo": [], "browser": chrome}
+    output = SUBMITTED | {"browser": chrome}
     use = {"type": "tool_use", "id": "t1", "name": "mcp__claude-in-chrome__switch_browser", "input": {}}
     question = {"type": "assistant", "message": {"content": [use]}}
     failure = {"type": "tool_result", "tool_use_id": "t1", "is_error": True, "content": "nobody answered"}

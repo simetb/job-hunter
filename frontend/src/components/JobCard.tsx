@@ -1,17 +1,20 @@
+import { useState } from 'react'
 import {
   LOW_MATCH,
   isTaskActive,
   type Cv,
+  type NewBatch,
   type NewTask,
   type Job,
   type Application,
+  type Preferences,
   type Task,
 } from '../types'
 import { format, t, useI18n } from '../i18n'
 import { JobAnalysis } from './JobAnalysis'
 import { HowToApply } from './HowToApply'
 import { TaskStatus } from './TaskStatus'
-import { CvSelector } from './CvSelector'
+import { SingleApplyDialog } from './SingleApplyDialog'
 
 export function formatSalary({ min_salary: min, max_salary: max }: Job, currency: string) {
   const amount = (n: number) =>
@@ -32,17 +35,16 @@ interface Props {
   job: Job
   currency: string
   application: Application | undefined
-  /** The CV that would be used to apply. */
-  cv: Cv | undefined
+  prefs: Preferences
   /** Without `onSelect`, the card cannot be selected. */
   selected?: boolean
   cvs: Cv[]
   /** Only the ones for this job. */
   tasks: Task[]
   hasProfile: boolean
-  onChooseCv: (id: string) => void
   onSelect?: (selected: boolean) => void
-  onPrepare: (cv: string) => void
+  /** Creates the batch of one job; resolves to an error message, or null when it was created. */
+  onStartBatch: (batch: NewBatch) => Promise<string | null>
   /** Leads to uploading what is missing, with the reason. */
   onMissingDocument: (reason: string) => void
   onTask: (task: NewTask) => void
@@ -54,20 +56,20 @@ export function JobCard({
   job,
   currency,
   application,
-  cv,
+  prefs,
   selected,
   cvs,
   tasks,
   hasProfile,
-  onChooseCv,
   onSelect,
-  onPrepare,
+  onStartBatch,
   onMissingDocument,
   onTask,
   onImprove,
   onViewApplications,
 }: Props) {
   const { t } = useI18n()
+  const [applying, setApplying] = useState(false)
   const id = job.key
   const isPost = job.type === 'post'
   const analysis = tasks.find((task) => task.type === 'analysis')
@@ -193,24 +195,30 @@ export function JobCard({
             <button onClick={onViewApplications} className="hover:text-accent underline underline-offset-4">
               {t('jobCard.application', { status: t(`jobCard.status.${application.status}`) })}
             </button>
-          ) : cv ? (
+          ) : (
             <>
-              <CvSelector cvs={cvs} value={cv.id} onChange={onChooseCv} />
-              <button onClick={() => onPrepare(cv.id)} className="button">
-                {t('jobCard.applyWithCv')}
+              <button
+                onClick={() => (cvs.length || hasProfile ? setApplying(true) : onMissingDocument(t('jobCard.applyNeedsCv')))}
+                className="button"
+              >
+                {t('jobCard.apply')}
               </button>
               <span className="text-muted">
-                {isPost
-                  ? t('jobCard.applyPostHint')
-                  : t('jobCard.applyJobHint', { portal: job.portal })}
+                {isPost ? t('jobCard.applyPostHint') : t('jobCard.applyJobHint', { portal: job.portal })}
               </span>
             </>
-          ) : (
-            <button onClick={() => onMissingDocument(t('jobCard.applyNeedsCv'))} className="button">
-              {t('jobCard.apply')}
-            </button>
           )}
         </div>
+        {applying && (
+          <SingleApplyDialog
+            job={job}
+            cvs={cvs}
+            hasProfile={hasProfile}
+            prefs={prefs}
+            onCancel={() => setApplying(false)}
+            onStart={onStartBatch}
+          />
+        )}
       </div>
     </li>
   )

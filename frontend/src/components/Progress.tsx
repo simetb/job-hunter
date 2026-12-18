@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { isSearchActive, type SearchState } from '../types'
 import { useI18n } from '../i18n'
 import { SearchFlow } from './SearchFlow'
+import { Collapsible } from './Collapsible'
 
 function duration(since: string, until: string | null, now: number) {
   const finished = until ? Date.parse(until) : now
@@ -63,11 +64,14 @@ export function Progress({ status: { search, runner_connected: runnerConnected }
           {/* Once finished, it collapses with the log to make room for the results. */}
           {search.status !== 'completed' && <SearchFlow search={search} />}
 
-          <details open={search.status === 'error'} className="border-line border-t">
-            <summary className="text-muted hover:text-foreground px-5 py-3 text-sm">
-              {search.status === 'completed' ? t('progress.pathAndLog') : t('progress.log')} (
-              {search.logs.length})
-            </summary>
+          <Collapsible
+            id="progress.log"
+            level="h3"
+            title={search.status === 'completed' ? t('progress.pathAndLog') : t('progress.log')}
+            count={search.logs.length}
+            defaultOpen={search.status === 'error'}
+            className="border-line border-t px-5 py-3"
+          >
             {search.status === 'completed' && <SearchFlow search={search} />}
             <pre
               ref={log}
@@ -79,7 +83,7 @@ export function Progress({ status: { search, runner_connected: runnerConnected }
             >
               {search.logs.map(translateServerMessage).join('\n') || t('progress.noLogs')}
             </pre>
-          </details>
+          </Collapsible>
         </div>
       )}
     </section>

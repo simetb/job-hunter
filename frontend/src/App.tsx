@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, errorMessage } from './api'
+import { configuredProviders } from './aiProviders'
 import { adoptServerLanguage, useI18n, type TranslationKey } from './i18n'
+import { AlertBanner, useAlertText } from './components/AlertBanner'
+import { showWebNotification } from './notifications'
 import { Settings } from './components/Settings'
 import { AiConnection } from './components/AiConnection'
 import { SearchConfig } from './components/SearchConfig'
@@ -13,16 +16,25 @@ import { GettingStarted } from './components/GettingStarted'
 import { Progress } from './components/Progress'
 import { Applications } from './components/Applications'
 import { Results } from './components/Results'
+import type { ApplyActions } from './components/BatchPanel'
+import { Tour, isTourDone } from './components/Tour'
 import {
+  isBatchActive,
   isInPreparation,
   isSearchActive,
   isTaskActive,
+  type AppAlert,
   type Cv,
+  type ExternalAi,
   type SearchState,
-  type ManualStatus,
   type NewTask,
-  type BatchOptions,
-  type JobCvPair,
+  type ApplyPacing,
+  type ApplyState,
+  type Batch,
+  type MatchChange,
+  type NewBatch,
+  type Resolution,
+  type ReviewDecision,
   type Template,
   type Preferences,
   type Application,
@@ -47,16 +59,24 @@ export default function App() {
   const [status, setStatus] = useState<SearchState | null>(null)
   const [results, setResults] = useState<ResultsData | null>(null)
   const [applications, setApplications] = useState<Application[]>([])
+  const [batches, setBatches] = useState<Batch[]>([])
+  /** Jobs to reopen the batch dialog with, after an improvement started from it. */
+  const [batchDraft, setBatchDraft] = useState<{ job_ids: string[]; improvement?: MatchChange } | null>(null)
   const [cvs, setCvs] = useState<Cv[]>([])
   const [tasks, setTasks] = useState<Task[]>([])
   const [profile, setProfile] = useState<string | null>(null)
   const [template, setTemplate] = useState<Template | null>(null)
+  const [externalAi, setExternalAi] = useState<ExternalAi | null | undefined>(undefined)
+  const checkedAgents = useRef(false)
   const [view, setView] = useState<keyof typeof VIEWS>('results')
   const [error, setError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [tourOpen, setTourOpen] = useState(false)
+  const [tourChecked, setTourChecked] = useState(false)
+  const viewBeforeTour = useRef<keyof typeof VIEWS>('results')
 
   const active = isSearchActive(status?.search)
-  const fast = active || applications.some(isInPreparation) || tasks.some(isTaskActive)
+  const fast = active || applications.some(isInPreparation) || batches.some(isBatchActive) || tasks.some(isTaskActive)
 
   const act = <T,>(request: Promise<T>, apply: (data: T) => void) => {
     setActionError(null)
@@ -71,13 +91,34 @@ export default function App() {
       },
     )
   }
-  const prepare = (id: string, cv: string) => act(api.prepareApplication(id, cv), setApplications)
-  const prepareApplications = async (chosen: JobCvPair[], options: BatchOptions) => {
-    const created = await act(api.prepareApplications(chosen, options), setApplications)
-    if (created) setView('applications')
-    return created
+  const setApplyState = useCallback((state: ApplyState) => {
+    setApplications(state.applications)
+    setBatches(state.batches)
+  }, [])
+  const apply = (request: Promise<ApplyState>) => act(request, setApplyState)
+  /** Creates a batch, saving the pacing first if it changed. Resolves to an error message, or null. */
+  const startBatch = async (batch: NewBatch, pacing?: ApplyPacing | null) => {
+    setActionError(null)
+    try {
+      if (pacing) setPrefs(await api.savePacing(pacing))
+      setApplyState(await api.createBatch(batch))
+      setView('applications')
+      return null
+    } catch (e) {
+      return errorMessage(e)
+    }
   }
-  const change = (id: string, next: ManualStatus) => act(api.setApplicationStatus(id, next), setApplications)
+  const applyActions: ApplyActions = {
+    pause: (id) => apply(api.pauseBatch(id)),
+    resume: (id) => apply(api.resumeBatch(id)),
+    stop: (id) => apply(api.stopBatch(id)),
+    review: (id: string, decision: ReviewDecision) => apply(api.reviewApplication(id, decision)),
+    skip: (id) => apply(api.skipApplication(id)),
+    resolve: (id: string, resolution: Resolution) => apply(api.resolveApplication(id, resolution)),
+    remove: (id) => apply(api.removeApplication(id)),
+    setStatus: (id, status) => apply(api.setApplicationStatus(id, status)),
+    savePacing: (pacing) => act(api.savePacing(pacing), setPrefs),
+  }
   const createTask = (task: NewTask) => act(api.createTask(task), setTasks)
 
   const scan = tasks.find((t) => t.type === 'portals')
@@ -95,14 +136,14 @@ export default function App() {
     goTo('documents')
     setActionError(reason)
   }
-  const improve = async (jobs: string[], apply: boolean, requireApproval: boolean) => {
+  const improve = async (jobs: string[], applying: boolean) => {
     if (improvement) {
       goTo('improvement')
       const same = jobs.length === 1 && improvement.jobs.some((o) => o.job_id === jobs[0])
       if (!same) setActionError(t('app.finishImprovementFirst'))
       return false
     }
-    const created = await act(api.improve(jobs, apply, requireApproval), setTasks)
+    const created = await act(api.improve(jobs, applying), setTasks)
     if (created) setView('improvement')
     return created
   }
@@ -116,8 +157,25 @@ export default function App() {
     settings: null,
   }
 
+  const configured = configuredProviders(tasks, externalAi)
+  // Refreshed when changing section and when a connection test finishes: the external AI is saved there.
+  const connectionStatus = tasks.find((task) => task.type === 'connection')?.status
+  useEffect(() => {
+    void api.externalAi().then(setExternalAi, () => setExternalAi(null))
+  }, [view, connectionStatus])
+
   const prepared = !!prefs?.job_titles.length && !!prefs.locations.length && (!!profile || cvs.length > 0)
   // The improvement tab only exists while there is one; the getting-started tab, until completed or if opened.
+  const openTour = () => {
+    viewBeforeTour.current = view
+    setTourOpen(true)
+  }
+  // The tour starts by itself once, when setup is complete.
+  useEffect(() => {
+    if (tourChecked || !prefs || profile === null || !prepared) return
+    setTourChecked(true)
+    if (!isTourDone()) openTour()
+  }, [tourChecked, prefs, profile, prepared])
   const tabs = (Object.keys(VIEWS) as (keyof typeof VIEWS)[]).filter(
     (v) => (v !== 'improvement' || improvement) && (v !== 'start' || view === 'start' || (prefs && profile !== null && !prepared)),
   )
@@ -139,17 +197,47 @@ export default function App() {
 
   useEffect(() => void api.template().then(setTemplate, (e) => setError(errorMessage(e))), [])
 
+  const [alerts, setAlerts] = useState<AppAlert[]>([])
+  const [desktopAlerts, setDesktopAlerts] = useState(false)
+  useEffect(() => void api.installation().then((i) => setDesktopAlerts(i.desktop_alerts), () => {}), [])
+  const alertText = useAlertText()
+  // Alerts already shown outside the page. The first load only records them: it must not replay old ones.
+  const notified = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const unseen = alerts.filter((a) => !a.seen)
+    if (notified.current === null) {
+      notified.current = new Set(unseen.map((a) => a.id))
+      return
+    }
+    for (const alert of unseen) {
+      if (notified.current.has(alert.id)) continue
+      notified.current.add(alert.id)
+      if (!desktopAlerts) showWebNotification(alertText(alert)) // the desktop version already notifies from the launcher
+    }
+  }, [alerts, desktopAlerts, alertText])
+  const dismissAlert = (id: string) => {
+    setAlerts((current) => current.map((a) => (a.id === id ? { ...a, seen: true } : a)))
+    void api.alertSeen(id).catch(() => {})
+  }
+
   // Status: every second while work is running, every five when idle.
   useEffect(() => {
     let current = true
     const poll = () =>
-      Promise.all([api.searchState(), api.applications(), api.cvs(), api.tasks()]).then(
-        ([next, added, newCvs, newTasks]) => {
+      Promise.all([api.searchState(), api.applications(), api.batches(), api.cvs(), api.tasks(), api.alerts()]).then(
+        ([next, added, newBatches, newCvs, newTasks, newAlerts]) => {
           if (!current) return
           setStatus(next)
           setApplications(added)
+          setBatches(newBatches)
           setCvs(newCvs)
           setTasks(newTasks)
+          setAlerts(newAlerts)
+          // Which agents are installed and signed in is checked once at start, and again after each setup step.
+          if (!checkedAgents.current) {
+            checkedAgents.current = true
+            void api.createTask({ type: 'diagnostics' }).then(setTasks, () => {})
+          }
           setError(null)
         },
         (e) => current && setError(errorMessage(e)),
@@ -164,13 +252,15 @@ export default function App() {
 
   // Results: on page load, when a search finishes and when applications change, since they hide jobs.
   const finished = status?.search?.finished
-  const withApplication = applications.map((p) => p.id).join()
+  // Skipped jobs come back to the results, so they do not count.
+  const withApplication = applications.filter((p) => p.status !== 'skipped').map((p) => p.id).join()
   useEffect(() => {
     api.results().then(setResults, (e) => setError(errorMessage(e)))
   }, [finished, withApplication])
 
   return (
     <div className="lg:grid lg:h-dvh lg:grid-cols-[25rem_1fr]">
+      <AlertBanner alerts={alerts.filter((a) => !a.seen)} onDismiss={dismissAlert} />
       <aside className="border-line bg-panel lg:min-h-0 lg:border-r">
         {prefs ? (
           <SearchConfig
@@ -180,6 +270,9 @@ export default function App() {
             hasProfile={!!profile}
             onManage={() => goTo('documents')}
             onSettings={() => goTo('settings')}
+            onTour={openTour}
+            configured={configured}
+            onGettingStarted={() => goTo('start')}
             onRecommend={async () => {
               goTo('settings')
               if (!isTaskActive(scan)) await createTask({ type: 'portals' })
@@ -218,6 +311,7 @@ export default function App() {
               <button
                 key={v}
                 aria-current={view === v ? 'page' : undefined}
+                data-tour={`tab-${v}`}
                 onClick={() => goTo(v)}
                 className="text-muted hover:text-foreground aria-[current]:border-accent aria-[current]:text-foreground -mb-px border-b-2 border-transparent pb-3 text-lg font-semibold"
               >
@@ -330,15 +424,21 @@ export default function App() {
                     setProfile(result.profile)
                     setTasks(result.tasks)
                     setApplications(result.applications)
+                    if (result.batch_draft) {
+                      const { job_ids, before, after } = result.batch_draft
+                      setBatchDraft({ job_ids, improvement: { before, after } })
+                      setView('results')
+                      return
+                    }
                     const inResults = results?.jobs.some((o) => jobs.includes(o.key))
-                    setView(
-                      !jobs.length ? 'documents' : improvement.apply ? 'applications' : inResults ? 'results' : 'evaluate',
-                    )
+                    setView(!jobs.length ? 'documents' : inResults ? 'results' : 'evaluate')
                   })
                 }
                 onDiscard={() =>
                   act(api.discardImprovement(), (added) => {
                     setTasks(added)
+                    // Discarding an improvement started from the batch dialog goes back to that dialog.
+                    if (improvement.apply) setBatchDraft({ job_ids: improvement.jobs.map((o) => o.job_id) })
                     setView('results')
                   })
                 }
@@ -346,7 +446,7 @@ export default function App() {
             ) : (
               <p className="text-muted text-sm">{t('app.noImprovement')}</p>
             ))}
-          {view === 'evaluate' && (
+          {view === 'evaluate' && prefs && (
             <Evaluate
               evaluations={evaluations}
               currency={prefs?.currency ?? 'EUR'}
@@ -354,7 +454,8 @@ export default function App() {
               cvs={cvs}
               tasks={tasks}
               hasProfile={!!profile}
-              onPrepare={prepare}
+              prefs={prefs}
+              onStartBatch={startBatch}
               onMissingDocument={requestDocument}
               onTask={createTask}
               onImprove={improve}
@@ -362,18 +463,20 @@ export default function App() {
               onViewApplications={() => goTo('applications')}
             />
           )}
-          {view === 'applications' && (
+          {view === 'applications' && prefs && (
             <Applications
               applications={applications}
+              batches={batches}
               cvs={cvs}
-              currency={prefs?.currency ?? 'EUR'}
-              onPrepare={prepare}
-              onSetStatus={change}
-              onApprove={(approved) => act(api.approveCvs(approved), setApplications)}
-              onRemoveFromQueue={(id) => act(api.removeFromQueue(id), setApplications)}
+              tasks={tasks}
+              hasProfile={!!profile}
+              prefs={prefs}
+              currency={prefs.currency}
+              actions={applyActions}
+              onStartBatch={startBatch}
             />
           )}
-          {view === 'results' && results && (
+          {view === 'results' && results && prefs && (
             <Results
               data={results}
               currency={prefs?.currency ?? 'EUR'}
@@ -382,8 +485,10 @@ export default function App() {
               cvs={cvs}
               tasks={tasks}
               hasProfile={!!profile}
-              onPrepare={prepare}
-              onPrepareMany={prepareApplications}
+              prefs={prefs}
+              onStartBatch={startBatch}
+              draft={batchDraft}
+              onDraftUsed={() => setBatchDraft(null)}
               onMissingDocument={requestDocument}
               onTask={createTask}
               onImprove={improve}
@@ -392,6 +497,15 @@ export default function App() {
           )}
         </div>
       </main>
+      {tourOpen && (
+        <Tour
+          onView={(next) => goTo(next as keyof typeof VIEWS)}
+          onClose={() => {
+            setTourOpen(false)
+            setView(viewBeforeTour.current)
+          }}
+        />
+      )}
     </div>
   )
 }

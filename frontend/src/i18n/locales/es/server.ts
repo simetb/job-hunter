@@ -1,4 +1,5 @@
 import { serverSearchEs } from './server-search'
+import { serverBatchEs } from './server-batch'
 
 /**
  * Spanish text for messages produced by the backend and the runner, which are always English.
@@ -7,6 +8,7 @@ import { serverSearchEs } from './server-search'
  */
 export const serverEs: Record<string, string> = {
   ...serverSearchEs,
+  ...serverBatchEs,
   // --- Backend: files and requests ---
   'The CV exceeds 10 MB': 'El CV supera los 10 MB',
   'The file is not a PDF': 'El archivo no es un PDF',

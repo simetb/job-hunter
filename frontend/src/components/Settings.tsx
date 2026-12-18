@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { isScanOutdated, isTaskActive, type Portal, type Preferences, type PortalsTask } from '../types'
 import { useI18n } from '../i18n'
+import { Collapsible } from './Collapsible'
 import { TaskStatus } from './TaskStatus'
 
 const MAX_PORTALS = 10
@@ -58,10 +59,7 @@ export function Settings({ prefs, scan, onPortals, onRecommend }: Props) {
 
   return (
     <div className="space-y-10">
-      <section aria-labelledby="heading-portals" className="space-y-3">
-        <h2 id="heading-portals" className="font-semibold">
-          {t('settings.heading')}
-        </h2>
+      <Collapsible id="settings.portals" level="h2" title={t('settings.heading')} count={portals.length} defaultOpen>
         <ul className="divide-line border-line max-w-prose divide-y border-y">
           {portals.map((p) => (
             <li key={p.domain} className="flex items-center justify-between gap-4 py-3 text-sm">
@@ -112,12 +110,9 @@ export function Settings({ prefs, scan, onPortals, onRecommend }: Props) {
                 : t('settings.addHint')}
           </p>
         </form>
-      </section>
+      </Collapsible>
 
-      <section aria-labelledby="heading-recommended" className="space-y-3">
-        <h2 id="heading-recommended" className="font-semibold">
-          {t('settings.recommendedHeading')}
-        </h2>
+      <Collapsible id="settings.recommended" level="h2" title={t('settings.recommendedHeading')} defaultOpen>
         <p className="text-muted max-w-prose text-sm leading-relaxed">
           {t('settings.recommendedIntro', {
             titles: jobTitles.join(', ') || t('settings.fallbackTitles'),
@@ -144,6 +139,7 @@ export function Settings({ prefs, scan, onPortals, onRecommend }: Props) {
               </p>
             )}
             <p className="max-w-prose text-sm leading-relaxed">{translateServerMessage(scan.result.summary)}</p>
+            <Collapsible id="settings.recommendedList" title={t('settings.recommendedHeading')} count={scan.result.portals.length}>
             <ul className="divide-line border-line divide-y border-t">
               {scan.result.portals.map((p) => (
                 <li key={p.domain} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4 text-sm">
@@ -179,9 +175,10 @@ export function Settings({ prefs, scan, onPortals, onRecommend }: Props) {
                 </li>
               ))}
             </ul>
+            </Collapsible>
           </>
         )}
-      </section>
+      </Collapsible>
     </div>
   )
 }

@@ -1,15 +1,15 @@
 import type { Analysis } from '../types'
 import { useI18n } from '../i18n'
+import { Collapsible } from './Collapsible'
 
 type Requirement = Analysis['requirements'][number]
 
-function Requirements({ title, list }: { title: string; list: Requirement[] }) {
+function Requirements({ id, title, list }: { id: string; title: string; list: Requirement[] }) {
   const { t } = useI18n()
   if (!list.length) return null
   return (
-    <div>
-      <h4 className="font-medium">{title}</h4>
-      <ul className="divide-line mt-1 divide-y">
+    <Collapsible id={`jobAnalysis.${id}`} level="h4" title={title} count={list.length}>
+      <ul className="divide-line divide-y">
         {list.map((r) => (
           <li key={r.requirement} className="space-y-1 py-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4">
@@ -29,7 +29,7 @@ function Requirements({ title, list }: { title: string; list: Requirement[] }) {
           </li>
         ))}
       </ul>
-    </div>
+    </Collapsible>
   )
 }
 
@@ -75,20 +75,21 @@ export function JobAnalysis({ analysis, low }: { analysis: Analysis; low: boolea
           <Percentage key={c.cv_id} name={profile === null ? c.name : t('jobAnalysis.accordingTo', { name: c.name })} value={c.match} reason={c.reason} />
         ))}
       </ul>
-      <details open={low}>
-        <summary className="hover:text-accent">
-          {t('jobAnalysis.howToImprove', { count: count.length + missing.length })}
-        </summary>
-        <div className="mt-3 space-y-4">
-          <Requirements title={t('jobAnalysis.notInCv')} list={count} />
-          <Requirements title={t('jobAnalysis.toCover')} list={missing} />
+      <Collapsible
+        id="jobAnalysis.howToImprove"
+        level="h4"
+        title={t('jobAnalysis.howToImprove', { count: count.length + missing.length })}
+        defaultOpen={low}
+      >
+        <div className="space-y-4">
+          <Requirements id="notInCv" title={t('jobAnalysis.notInCv')} list={count} />
+          <Requirements id="toCover" title={t('jobAnalysis.toCover')} list={missing} />
           {!count.length && !missing.length && <p className="text-muted">{t('jobAnalysis.allCovered')}</p>}
         </div>
-      </details>
+      </Collapsible>
       {met.length > 0 && (
-        <details>
-          <summary className="hover:text-accent">{t('jobAnalysis.metRequirements', { count: met.length })}</summary>
-          <ul className="mt-2 space-y-2">
+        <Collapsible id="jobAnalysis.met" level="h4" title={t('jobAnalysis.metRequirements', { count: met.length })} defaultOpen={false}>
+          <ul className="space-y-2">
             {met.map((r) => (
               <li key={r.requirement}>
                 {r.requirement}
@@ -96,7 +97,7 @@ export function JobAnalysis({ analysis, low }: { analysis: Analysis; low: boolea
               </li>
             ))}
           </ul>
-        </details>
+        </Collapsible>
       )}
     </div>
   )

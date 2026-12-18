@@ -58,6 +58,8 @@ export interface Preferences {
   models: Models
   /** Interface language. */
   language: Language
+  notify_on_search_finish: boolean
+  apply_pacing: ApplyPacing
 }
 
 export interface Job {
@@ -112,13 +114,46 @@ export interface SearchState {
 export type ManualStatus = 'submitted' | 'interview' | 'offer' | 'rejected'
 export type ApplicationStatus =
   | 'creating_cv'
-  | 'awaiting_approval'
-  | 'pending'
-  | 'preparing'
-  | 'needs_action'
-  | 'ready'
-  | 'error'
+  | 'awaiting_review'
+  | 'queued'
+  | 'applying'
+  | 'needs_attention'
+  | 'skipped'
   | ManualStatus
+
+/** Reasons the agent itself reports when it stops without submitting. */
+export type AgentReason =
+  | 'salary'
+  | 'cover_letter'
+  | 'assessment'
+  | 'login_required'
+  | 'captcha'
+  | 'unknown_question'
+  | 'external_site'
+  | 'email_application'
+  | 'closed'
+  | 'cv_upload'
+  | 'no_confirmation'
+  | 'other'
+export type AttentionReason = AgentReason | 'cv_failed' | 'interrupted' | 'error' | 'legacy'
+
+export interface Attention {
+  reason: AttentionReason
+  detail: string
+  /** Required fields left unanswered, with the portal's own labels. */
+  questions: string[]
+  at: string
+}
+
+export interface Submission {
+  by: 'agent' | 'person'
+  at: string
+  /** Pacing key at submission time. */
+  portal: string
+  /** Confirmation quoted from the portal; empty when marked by the person. */
+  evidence: string
+  url: string
+}
 
 export interface Application {
   /** The job's `key`. */
@@ -129,11 +164,86 @@ export interface Application {
   status: ApplicationStatus
   updated: string
   history: { status: ApplicationStatus; date: string }[]
-  error: string | null
+  batch_id: string | null
+  attention: Attention | null
+  submission: Submission | null
   summary: string
-  todo: string[]
   logs: string[]
 }
+
+/** Minutes between applications on a portal, and how many may be sent each day. */
+export interface Pacing {
+  min_minutes: number
+  max_minutes: number
+  /** Null: no daily limit. */
+  daily_cap: number | null
+}
+export interface ApplyPacing {
+  /** Key: domain of a portal in the person's list. */
+  portals: Record<string, Pacing>
+  /** Any portal without an entry, and company websites. */
+  other: Pacing
+}
+export { OTHER_PORTALS, LINKEDIN_DOMAIN, LINKEDIN_PACING, OTHER_PACING, jobHost, pacingKey, pacingFor } from './pacing'
+
+export type BatchMode = 'uninterrupted' | 'review'
+export type BatchStatus = 'running' | 'paused' | 'completed' | 'stopped'
+export type PauseReason = 'person' | 'needs_attention' | 'daily_limit'
+export type BatchCv = { kind: 'existing'; cv_id: string } | { kind: 'generated' }
+export interface MatchChange {
+  before: number
+  after: number
+}
+export interface BatchProgress {
+  total: number
+  submitted: number
+  skipped: number
+  needs_attention: number
+  /** creating_cv + awaiting_review + queued */
+  queued: number
+  applying: number
+}
+export interface Batch {
+  id: string
+  mode: BatchMode
+  cv: BatchCv | null
+  job_ids: string[]
+  status: BatchStatus
+  pause_reason: PauseReason | null
+  paused_portal: string | null
+  resume_on: string | null
+  improvement: MatchChange | null
+  created: string
+  updated: string
+  finished: string | null
+  progress: BatchProgress
+  next_job_id: string | null
+  waiting_until: string | null
+}
+export type ReviewDecision = { action: 'continue'; cv_id: string } | { action: 'create_cv' }
+export type Resolution = { action: 'mark_sent' } | { action: 'retry'; cv_id?: string }
+export interface NewBatch {
+  job_ids: string[]
+  mode: BatchMode
+  /** Required when the mode is 'uninterrupted'. */
+  cv?: BatchCv
+  /** Review mode: the decision already taken for the first job. */
+  first?: ReviewDecision
+  improvement?: MatchChange | null
+}
+export interface ApplyState {
+  applications: Application[]
+  batches: Batch[]
+}
+/** Jobs and match of a finished improvement that was started to apply. */
+export interface BatchDraft {
+  job_ids: string[]
+  before: number
+  after: number
+}
+
+export const MAX_BATCH_JOBS = 50
+export const isBatchActive = (b: Batch) => b.status === 'running' || b.status === 'paused'
 
 export interface Cv {
   id: string
@@ -258,9 +368,8 @@ export interface ImprovedJob {
 export type ImprovementTask = TaskBase<'improvement', InterviewRound & { changes: string[]; jobs: ImprovedJob[] }> & {
   jobs: { job_id: string; job: Job }[]
   answers: Answer[]
-  /** When finished, besides creating the CVs, applications are prepared with them. */
+  /** Started to apply: finishing saves the profile and goes on to the batch dialog. */
   apply: boolean
-  require_approval: boolean
 }
 export type InterviewTask = TaskBase<'interview', InterviewRound>
 
@@ -323,36 +432,48 @@ const labels = <K extends string>(prefix: string, keys: readonly K[]): Record<K,
 
 export const APPLICATION_STATUSES = labels<ApplicationStatus>('applicationStatus', [
   'creating_cv',
-  'awaiting_approval',
-  'pending',
-  'preparing',
-  'needs_action',
-  'ready',
-  'error',
+  'awaiting_review',
+  'queued',
+  'applying',
+  'needs_attention',
+  'skipped',
   'submitted',
   'interview',
   'offer',
   'rejected',
 ])
 
+export const ATTENTION_REASONS = labels<AttentionReason>('attentionReason', [
+  'salary',
+  'cover_letter',
+  'assessment',
+  'login_required',
+  'captcha',
+  'unknown_question',
+  'external_site',
+  'email_application',
+  'closed',
+  'cv_upload',
+  'no_confirmation',
+  'other',
+  'cv_failed',
+  'interrupted',
+  'error',
+  'legacy',
+])
+
 /** Claude still has work to do on it, with no input needed from the user. */
-export const isInPreparation = (p: Application) => ['creating_cv', 'pending', 'preparing'].includes(p.status)
-
-export interface JobCvPair {
-  job_id: string
-  cv_id?: string
-}
-
-/** How to apply to several jobs at once. */
-export interface BatchOptions {
-  /** A new CV tailored to each job, instead of the given one. */
-  create_cv: boolean
-  /** With `create_cv`: wait for each one to be reviewed. */
-  require_approval: boolean
-}
+export const isInPreparation = (p: Application) => ['creating_cv', 'queued', 'applying'].includes(p.status)
 
 /** Jobs a match improvement accepts. Matches the backend limit. */
-export const MAX_IMPROVEMENT_JOBS = 20
+export const MAX_IMPROVEMENT_JOBS = 50
+
+/** Best known match: the analysis against the profile, else the search match. */
+export const currentMatch = (job: Job, tasks: Task[]) => {
+  const analysis = tasks.find((task) => task.type === 'analysis' && task.job_id === job.key && task.status === 'completed')
+  const profileMatch = analysis?.type === 'analysis' ? analysis.result?.profile_match : null
+  return profileMatch ?? job.match
+}
 
 /** CV used to apply when none is chosen: the one created for the job or the default one. */
 export const suggestedCv = (job: Job, cvs: Cv[]) =>
@@ -401,3 +522,14 @@ export const EXPERIENCE_LEVELS = labels<ExperienceLevel>('experienceLevel', [
 
 export const isSearchActive = (b: Search | null | undefined) =>
   b != null && ['pending', 'searching', 'filtering'].includes(b.status)
+
+/** Something the person should know, raised by the backend (a search finished, an application needs them...). */
+export interface AppAlert {
+  id: string
+  kind: string
+  values: Record<string, string | number>
+  created: string
+  seen: boolean
+  /** Text in the interface language, used when the catalog has no key for the kind. */
+  text: string
+}

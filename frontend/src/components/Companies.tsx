@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { isScanOutdated, isTaskActive, type Company, type Preferences, type CompaniesTask } from '../types'
 import { useI18n } from '../i18n'
+import { Collapsible } from './Collapsible'
 import { domainOf } from './Settings'
 import { TaskStatus } from './TaskStatus'
 
@@ -45,10 +46,7 @@ export function Companies({ prefs, scan, onCompanies, onRecommend }: Props) {
 
   return (
     <div className="space-y-10">
-      <section aria-labelledby="heading-companies" className="space-y-3">
-        <h2 id="heading-companies" className="font-semibold">
-          {t('companies.heading')}
-        </h2>
+      <Collapsible id="companies.interest" level="h2" title={t('companies.heading')} count={companies.length} defaultOpen>
         <p className="text-muted max-w-prose text-sm leading-relaxed">
           {t('companies.intro')}
         </p>
@@ -108,12 +106,9 @@ export function Companies({ prefs, scan, onCompanies, onRecommend }: Props) {
             </p>
           )}
         </form>
-      </section>
+      </Collapsible>
 
-      <section aria-labelledby="heading-recommended-companies" className="space-y-3">
-        <h2 id="heading-recommended-companies" className="font-semibold">
-          {t('companies.recommendedHeading')}
-        </h2>
+      <Collapsible id="companies.recommended" level="h2" title={t('companies.recommendedHeading')} defaultOpen>
         <p className="text-muted max-w-prose text-sm leading-relaxed">
           {t('companies.recommendedIntro', {
             titles: jobTitles.join(', ') || t('companies.fallbackTitles'),
@@ -147,6 +142,7 @@ export function Companies({ prefs, scan, onCompanies, onRecommend }: Props) {
               </p>
             )}
             <p className="max-w-prose text-sm leading-relaxed">{translateServerMessage(result.summary)}</p>
+            <Collapsible id="companies.recommendedList" title={t('companies.recommendedHeading')} count={result.companies.length}>
             <ul className="divide-line border-line divide-y border-t">
               {result.companies.map((e) => (
                 <li key={e.name} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4 text-sm">
@@ -186,9 +182,10 @@ export function Companies({ prefs, scan, onCompanies, onRecommend }: Props) {
                 </li>
               ))}
             </ul>
+            </Collapsible>
           </>
         )}
-      </section>
+      </Collapsible>
     </div>
   )
 }

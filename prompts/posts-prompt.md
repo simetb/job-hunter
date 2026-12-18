@@ -14,6 +14,7 @@ Many openings are announced on the feed of a company or a recruiter and never re
 
 - Only those that announce a specific opening, with an identifiable job title. Discard those from people looking for work, congratulations on new hires, advice, courses and hiring campaigns without a job title.
 - Open each candidate to read its full text. If it does not open, include it only if the feed or the search engine show its link and the text announcing the opening, and state it in `match_reason`.
+- Pace the reading: call the `wait` tool once before each page load on LinkedIn after the first. On a 429, wait 30 seconds (3 calls), then 60 (6 calls), then 120 (12 calls) before retrying the same page, and keep searching if it still fails.
 - Discard those that say the process is closed or the opening is filled.
 - If the message links to an offer on a portal that you are also reviewing, include only the offer.
 - They usually give little data. That salary, work mode or level are not stated does not discard them on its own, unless the preferences require it; explain in `match_reason` what remains to be confirmed.

@@ -6,6 +6,7 @@ import { Interview } from './Interview'
 import { useI18n } from '../i18n'
 import { TaskStatus } from './TaskStatus'
 import { CvReview } from './CvReview'
+import { Collapsible } from './Collapsible'
 
 interface Props {
   cvs: Cv[]
@@ -153,10 +154,7 @@ export function Documents({
 
   return (
     <div className="space-y-10">
-      <section aria-labelledby="heading-profile" className="space-y-3">
-        <h2 id="heading-profile" className="font-semibold">
-          {t('documents.profile.heading')}
-        </h2>
+      <Collapsible id="documents.profile" headingId="heading-profile" level="h2" title={t('documents.profile.heading')} defaultOpen>
         {interview || starting ? (
           <Interview
             task={interview}
@@ -188,12 +186,9 @@ export function Documents({
             }
           />
         )}
-      </section>
+      </Collapsible>
 
-      <section aria-labelledby="heading-template" className="space-y-3">
-        <h2 id="heading-template" className="font-semibold">
-          {t('documents.template.heading')}
-        </h2>
+      <Collapsible id="documents.template" level="h2" title={t('documents.template.heading')} defaultOpen>
         <p className="text-muted max-w-prose text-sm leading-relaxed">
           {t('documents.template.intro')}
         </p>
@@ -218,12 +213,9 @@ export function Documents({
             </>
           )}
         </div>
-      </section>
+      </Collapsible>
 
-      <section aria-labelledby="heading-cvs" className="space-y-3">
-        <h2 id="heading-cvs" className="font-semibold">
-          {t('documents.cvs.heading')}
-        </h2>
+      <Collapsible id="documents.cvs" level="h2" title={t('documents.cvs.heading')} count={cvs.length} defaultOpen>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <FilePicker text={t('documents.cvs.upload')} accept="application/pdf" multiple onFiles={upload} />
           <button
@@ -318,7 +310,7 @@ export function Documents({
         ) : (
           <p className="text-muted text-sm">{t('documents.cvs.empty')}</p>
         )}
-      </section>
+      </Collapsible>
     </div>
   )
 }

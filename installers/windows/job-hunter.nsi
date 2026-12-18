@@ -85,6 +85,10 @@ Section
     CreateShortcut "$SMPROGRAMS\Job Hunter\Close Job Hunter.lnk" "$INSTDIR\python\pythonw.exe" '"$INSTDIR\launcher.py" close --desktop' "$INSTDIR\job-hunter.ico"
     CreateShortcut "$DESKTOP\Job Hunter.lnk" "$INSTDIR\python\pythonw.exe" '"$INSTDIR\launcher.py" open --desktop' "$INSTDIR\job-hunter.ico"
 
+    ; Identity of the app for Windows notifications (launcher.py uses the same identifier).
+    WriteRegStr HKCU "Software\Classes\AppUserModelId\JobHunter.App" "DisplayName" "Job Hunter"
+    WriteRegStr HKCU "Software\Classes\AppUserModelId\JobHunter.App" "IconUri" "$INSTDIR\job-hunter.ico"
+
     WriteRegStr HKCU "${REGKEY}" "DisplayName" "Job Hunter"
     WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "${VERSION}"
     WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\job-hunter.ico"
@@ -104,4 +108,5 @@ Section "Uninstall"
     RMDir /r "$SMPROGRAMS\Job Hunter"
     Delete "$DESKTOP\Job Hunter.lnk"
     DeleteRegKey HKCU "${REGKEY}"
+    DeleteRegKey HKCU "Software\Classes\AppUserModelId\JobHunter.App"
 SectionEnd
