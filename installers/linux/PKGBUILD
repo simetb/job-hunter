@@ -4,7 +4,7 @@ pkgver=@VERSION@
 pkgrel=1
 pkgdesc='Searches for jobs and submits your applications with the AI you choose'
 arch=(any)
-license=(custom)
+license=('PolyForm-Noncommercial-1.0.0')
 depends=(python pango harfbuzz ttf-font procps-ng)  # without any font, Pango fails when creating the PDF
 optdepends=('chromium: show it in its own window, if you have no Chrome, Edge or Brave'
             'libnotify: notifications when opening and closing from the menu')
@@ -13,4 +13,5 @@ options=(!strip)
 
 package() {
     cp -r --no-preserve=ownership "$startdir/tree/usr" "$pkgdir/"
+    install -Dm644 "$startdir/tree/usr/share/job-hunter/LICENSE.md" "$pkgdir/usr/share/licenses/$pkgname/LICENSE.md"
 }

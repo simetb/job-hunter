@@ -22,7 +22,7 @@ BUILD_DIR = HERE / ".build"
 DOWNLOADS = HERE / ".downloads"
 VERSION = (ROOT / "VERSION").read_text().strip()
 IMAGE = "job-hunter-builder"
-PROGRAM = ("VERSION", "README.md", "launcher.py", "backend/app", "backend/requirements.txt", "prompts", "runner")
+PROGRAM = ("VERSION", "README.md", "LICENSE.md", "launcher.py", "backend/app", "backend/requirements.txt", "prompts", "runner")
 # Pinned versions and hashes: if the file changes at the source, the build stops.
 PYTHON = (
     "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip",
