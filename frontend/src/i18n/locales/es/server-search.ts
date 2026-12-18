@@ -8,7 +8,7 @@ export const serverSearchEs: Record<string, string> = {
   '[start] Launching {version}, model {model}': '[start] Iniciando {version}, modelo {model}',
   '[start] External AI, model {model}': '[start] IA externa, modelo {model}',
   '[start] The template format is imitated': '[start] Se imita el formato de la plantilla',
-  '[start] Preparing application {id} in Chrome': '[start] Preparando la propuesta {id} en Chrome',
+  '[start] Applying to {id} in Chrome': '[start] Aplicando a {id} en Chrome',
   '[wait] The portal limits requests: pausing for 10 seconds':
     '[wait] El portal limita las peticiones: pausa de 10 segundos',
   '[wait] The external AI answered {code}: pausing for {seconds} seconds':

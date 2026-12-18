@@ -6,4 +6,6 @@ export const collapseEs: Partial<typeof collapse> = {
   'collapsible.collapse': 'Contraer',
   'improvement.jobs': 'Ofertas a mejorar',
   'evaluate.list': 'Ofertas evaluadas',
+  'settings.recommendedList': 'Portales encontrados',
+  'companies.recommendedList': 'Empresas encontradas',
 }

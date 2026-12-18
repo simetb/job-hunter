@@ -52,11 +52,11 @@ export const serverEs: Record<string, string> = {
   'To create a CV per job, complete your professional profile first.':
     'Para crear un CV por oferta, completa antes tu perfil profesional.',
   'The application for "{title}" is already in progress or submitted.':
-    'La propuesta para «{title}» ya está en curso o enviada.',
-  'That application is no longer awaiting approval.': 'Esa propuesta ya no está pendiente de aprobación.',
-  'That application is no longer in the queue.': 'Esa propuesta ya no está en la cola.',
-  'That application does not exist.': 'Esa propuesta no existe.',
-  'This application is still being prepared.': 'Esa propuesta todavía se está preparando.',
+    'La candidatura para «{title}» ya está en curso o enviada.',
+  'That application is no longer awaiting approval.': 'Esa candidatura ya no está pendiente de aprobación.',
+  'That application is no longer in the queue.': 'Esa candidatura ya no está en la cola.',
+  'That application does not exist.': 'Esa candidatura no existe.',
+  'This application is still being prepared.': 'Esa candidatura todavía se está preparando.',
   'Enter the link of the job you want to evaluate.': 'Indica el enlace de la oferta que quieres evaluar.',
   'Add your professional profile first.': 'Añade primero tu perfil profesional.',
   'Choose the job you want to analyze.': 'Elige la oferta que quieres analizar.',
@@ -81,7 +81,7 @@ export const serverEs: Record<string, string> = {
     'Ya se está creando un CV para una de las ofertas. Espera a que termine.',
   'That CV is being reviewed. Wait for it to finish.': 'Ese CV se está revisando. Espera a que termine.',
   'That CV is being used in an application. Wait for it to finish.':
-    'Ese CV se está utilizando en una propuesta. Espera a que termine.',
+    'Ese CV se está utilizando en una candidatura. Espera a que termine.',
 
   // --- Backend: task and application errors ---
   'Claude did not report a result.': 'Claude no informó de ningún resultado.',

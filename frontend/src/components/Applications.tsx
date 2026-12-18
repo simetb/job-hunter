@@ -180,7 +180,7 @@ function Row({ application, batch, inPanel, cvs, currency, actions, onApplyAgain
             </button>
           </>
         )}
-        {status === 'needs_attention' && !active && job.type !== 'post' && (
+        {status === 'needs_attention' && !active && job.type !== 'post' && application.attention?.reason !== 'already_applied' && (
           <button onClick={() => onApplyAgain(job, application.cv?.id ?? null)} className="button">
             {t('batch.row.applyAgain')}
           </button>

@@ -190,6 +190,14 @@ def test_nothing_is_half_imported(other, tmp_path, file, content, error):
         import_data(tmp_path / "home", tmp_path / "x")
 
 
+def test_batches_and_the_pace_of_each_portal_are_imported(other, tmp_path):
+    batches = {"batches": [], "portal_clock": {"linkedin.com": "2026-12-18T10:05:00+00:00"}}
+    (other / "batches.json").write_text(json.dumps(batches), "utf-8")
+    target = tmp_path / "home/data"
+    import_data(other, target)
+    assert json.loads((target / "batches.json").read_text("utf-8")) == batches
+
+
 def test_old_format_data_is_converted_when_imported(other, tmp_path):
     (other / "run.json").write_text('{"estado": "completado"}', "utf-8")
     target = tmp_path / "home/data"

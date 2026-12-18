@@ -132,6 +132,7 @@ export type AgentReason =
   | 'external_site'
   | 'email_application'
   | 'closed'
+  | 'already_applied'
   | 'cv_upload'
   | 'no_confirmation'
   | 'other'
@@ -453,6 +454,7 @@ export const ATTENTION_REASONS = labels<AttentionReason>('attentionReason', [
   'external_site',
   'email_application',
   'closed',
+  'already_applied',
   'cv_upload',
   'no_confirmation',
   'other',

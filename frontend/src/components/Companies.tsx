@@ -142,7 +142,7 @@ export function Companies({ prefs, scan, onCompanies, onRecommend }: Props) {
               </p>
             )}
             <p className="max-w-prose text-sm leading-relaxed">{translateServerMessage(result.summary)}</p>
-            <Collapsible id="companies.recommendedList" title={t('companies.recommendedHeading')} count={result.companies.length}>
+            <Collapsible id="companies.recommendedList" title={t('companies.recommendedList')} count={result.companies.length}>
             <ul className="divide-line border-line divide-y border-t">
               {result.companies.map((e) => (
                 <li key={e.name} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-4 text-sm">

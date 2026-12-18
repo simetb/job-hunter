@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { useI18n } from '../i18n'
-import { ATTENTION_REASONS, isBatchActive, type Application, type Batch, type Cv } from '../types'
+import { ATTENTION_REASONS, isBatchActive, type Application, type AttentionReason, type Batch, type Cv } from '../types'
 import { CvSelector } from './CvSelector'
 import type { ApplyActions } from './BatchPanel'
+
+/** The agent may have pressed the submit button: retrying or applying again could send it twice. */
+export const MAYBE_SENT: AttentionReason[] = ['interrupted', 'no_confirmation', 'error']
 
 interface Props {
   application: Application
@@ -17,6 +20,8 @@ export function AttentionCard({ application, batch, cvs, actions }: Props) {
   const { id, job, attention } = application
   const [chosen, setChosen] = useState<string | null>(null)
   const inActiveBatch = !!batch && isBatchActive(batch)
+  // A post is applied to by the person; a job already applied to must not be sent again.
+  const canRetry = inActiveBatch && job.type !== 'post' && attention?.reason !== 'already_applied'
   const cv = cvs.find((c) => c.id === chosen) ?? cvs.find((c) => c.id === application.cv?.id) ?? cvs.find((c) => c.primary)
   if (!attention) return null
 
@@ -37,6 +42,9 @@ export function AttentionCard({ application, batch, cvs, actions }: Props) {
         </div>
       )}
       <p className="text-muted leading-relaxed">{t('batch.attention.help')}</p>
+      {job.type !== 'post' && MAYBE_SENT.includes(attention.reason) && (
+        <p className="text-danger leading-relaxed">{t('batch.attention.checkBeforeRetry')}</p>
+      )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <a href={job.url} target="_blank" rel="noopener noreferrer" className="button">
           {t('batch.attention.open')}
@@ -44,7 +52,7 @@ export function AttentionCard({ application, batch, cvs, actions }: Props) {
         <button onClick={() => actions.resolve(id, { action: 'mark_sent' })} className="button button-accent">
           {t('batch.attention.markSent')}
         </button>
-        {inActiveBatch && job.type !== 'post' && (
+        {canRetry && (
           <>
             {cv && <CvSelector cvs={cvs} value={cv.id} onChange={setChosen} />}
             <button

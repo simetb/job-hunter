@@ -385,7 +385,7 @@ Percentage = Annotated[int, Field(ge=0, le=100)]
 
 AgentReason = Literal[
     "salary", "cover_letter", "assessment", "login_required", "captcha", "unknown_question",
-    "external_site", "email_application", "closed", "cv_upload", "no_confirmation", "other",
+    "external_site", "email_application", "closed", "already_applied", "cv_upload", "no_confirmation", "other",
 ]  # fmt: skip
 # Besides those the agent reports, the backend sets: cv_failed, interrupted, error and legacy.
 AttentionReason = AgentReason | Literal["cv_failed", "interrupted", "error", "legacy"]
@@ -402,7 +402,11 @@ class ApplyOutcome(BaseModel):
     """What the agent reports when it finishes working on an application."""
 
     outcome: Literal["submitted", "needs_attention"]
-    reason: AgentReason | None = None  # needs_attention without a reason is "other"
+    # Needs_attention without a reason, or with one not on the list, is "other": a report is never lost for it.
+    reason: Annotated[
+        AgentReason | None,
+        BeforeValidator(lambda v: v if v is None or v in get_args(AgentReason) else "other"),
+    ] = None
     detail: AiText = ""
     questions: list[AiText] = []
     summary: AiText = ""

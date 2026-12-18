@@ -33,7 +33,7 @@ def api(path, data=None):
     p = urllib.request.Request(f"http://127.0.0.1:3000/{path}", json.dumps(data).encode() if data else None, {"Content-Type": "application/json"})
     return urllib.request.urlopen(p, timeout=10).read()
 assert b"Job Hunter" in api("")
-assert json.loads(api("api/installation")) == {"can_import": True}
+assert json.loads(api("api/installation")) == {"can_import": True, "desktop_alerts": True}
 api("api/tasks", {"type": "diagnostics"})
 for _ in range(30):
     task = json.loads(api("api/tasks"))[0]

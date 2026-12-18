@@ -451,7 +451,8 @@ def apply(job_id: str = "", model: str = "") -> None:
             raise Failure(ai_error(output))
         raise Failure(BAD_FORMAT.format("claude"))
     remember_browser(output, run_dir)
-    if error := ai_error(output):
+    # A submission is reported even if an error came with it: as an error it could be retried and sent twice.
+    if output["outcome"] != "submitted" and (error := ai_error(output)):
         raise Failure(error)
     evidence = output.get("evidence")
     if isinstance(evidence, dict):

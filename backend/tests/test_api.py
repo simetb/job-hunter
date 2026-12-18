@@ -48,7 +48,7 @@ PREFS = {
 def job(number: int, **changes) -> dict:
     return {
         "id": f"linkedin-{number}",
-        "title": "Test position",
+        "title": f"Test position {number}",
         "company": "Test company",
         "location": "Madrid, Spain",
         "work_mode": "remote",
@@ -92,7 +92,9 @@ def finish_search(api: TestClient, run_id: str, error: str | None = None) -> dic
 def test_saves_preferences_to_json(api, data):
     new = PREFS | {"ai_provider": "codex", "min_salary": 45000}
     assert api.put("/api/preferences", json=new).status_code == 200
-    assert json.loads((data / "preferences.json").read_text()) == new
+    saved = json.loads((data / "preferences.json").read_text())
+    assert saved.pop("apply_pacing")["portals"]["linkedin.com"]["daily_cap"] == 25  # the default is filled in
+    assert saved == new
 
 
 @pytest.mark.parametrize(
@@ -292,8 +294,8 @@ def batch(api: TestClient, *numbers: int, **body):
     return api.post("/api/batches", json=body)
 
 
-def apply_to(api: TestClient, number: int = 1000001):
-    return batch(api, number)
+def apply_to(api: TestClient, *numbers: int):
+    return batch(api, *(numbers or (1000001,)))
 
 
 def claim(api: TestClient):
@@ -362,6 +364,9 @@ def test_failed_application_needs_attention_and_can_be_retried(with_cv, data):
     retried = with_cv.post("/api/applications/1000001/resolve", json={"action": "retry"}).json()
     assert retried["applications"][0]["status"] == "queued" and retried["applications"][0]["attention"] is None
     with_cv.post(f"/api/batches/{retried['batches'][0]['id']}/resume")
+    assert claim(with_cv) is None  # the agent may have used the portal before failing: it rests as usual
+    stored = json.loads((data / "batches.json").read_text())
+    (data / "batches.json").write_text(json.dumps(stored | {"portal_clock": {}}))  # the wait is over
     claim(with_cv)
     assert finish_application(with_cv)["attention"]["detail"] == "Claude did not report a result."
 
@@ -372,7 +377,7 @@ def test_abandoned_application_is_never_retried_by_itself(with_cv):
     assert claim(with_cv)["type"] == "search"
     assert claim(with_cv)["id"] == "1000001"  # the runner abandoned the search
     assert claim(with_cv) is None  # it restarted: the one it was applying to may have been sent
-    [first, second] = with_cv.get("/api/applications").json()[::-1]
+    [first, second] = with_cv.get("/api/applications").json()
     assert (first["status"], first["attention"]["reason"]) == ("needs_attention", "interrupted")
     assert second["status"] == "queued" and with_cv.get("/api/batches").json()[0]["status"] == "paused"
 
@@ -494,7 +499,7 @@ def test_finished_search_raises_an_alert(api, data):
     finish_search(api, run_id)
     [alert] = api.get("/api/alerts").json()
     assert (alert["kind"], alert["values"], alert["seen"]) == ("search_finished", {"count": 1}, False)
-    assert alert["text"] == "The job search has finished: 1 jobs found."
+    assert alert["text"] == "The job search has finished. Jobs found: 1."
     assert api.post(f"/api/alerts/{alert['id']}/seen").status_code == 204
     assert api.get("/api/alerts").json()[0]["seen"] is True
     assert api.post("/api/alerts/missing/seen").status_code == 404
@@ -721,12 +726,13 @@ def test_a_cv_per_job_without_interruptions(with_cv, data):
     assert with_cv.patch("/api/applications/1000001", json={"status": "submitted"}).status_code == 409
 
     complete(with_cv, CV)
+    assert statuses(with_cv)["1000001"] == "queued"  # no approval step
+    assert claim(with_cv)["id"] == "1000001"  # strict order: the second CV waits for its turn
+    finish_application(with_cv, result=SUBMITTED)
     assert complete(with_cv, None, "out of quota")["status"] == "error"
-    assert statuses(with_cv) == {"1000001": "queued", "1000002": "needs_attention"}  # no approval step
-    failed = with_cv.get("/api/applications").json()[1]
+    assert statuses(with_cv) == {"1000001": "submitted", "1000002": "needs_attention"}
+    failed = next(a for a in with_cv.get("/api/applications").json() if a["id"] == "1000002")
     assert failed["attention"]["reason"] == "cv_failed" and "out of quota" in failed["attention"]["detail"]
-    new = with_cv.get("/api/applications").json()[0]["cv"]["id"]
-    assert with_cv.delete(f"/api/cvs/{new}").status_code == 409
     assert with_cv.get("/api/batches").json()[0]["pause_reason"] == "needs_attention"
 
 
@@ -877,7 +883,8 @@ def test_evaluate_a_job(with_cv):
 
     # It serves the same purpose as a job from the search.
     assert create_task(with_cv, type="analysis", job_id=key).status_code == 202
-    assert with_cv.post("/api/applications", json={"job_id": key}).json()[0]["job"]["title"] == "KAM"
+    state = with_cv.post("/api/batches", json={"job_ids": [key], "mode": "review"}).json()
+    assert state["applications"][0]["job"]["title"] == "KAM"
     assert [t["type"] for t in with_cv.delete(f"/api/evaluations/{key}").json()] == ["analysis"]
     assert with_cv.delete(f"/api/evaluations/{key}").status_code == 409
 
@@ -897,7 +904,7 @@ def test_jobs_with_an_application_are_hidden(with_cv, data):
     apply_to(with_cv)
     r = with_cv.get("/api/results").json()
     assert ([j["key"] for j in r["jobs"]], r["applied"]) == (["1000002"], 1)
-    with_cv.delete("/api/applications/1000001")
+    with_cv.post("/api/applications/1000001/skip")  # a skipped job is not "already applied"
     assert with_cv.get("/api/results").json()["applied"] == 0
 
 
@@ -905,7 +912,7 @@ def test_search_discards_already_applied_jobs(with_cv, data):
     (data / "results.json").write_text(json.dumps([job(1000001, title="Gestión de KAM", company="Ñandú S.A.")]))
     apply_to(with_cv)
     claim(with_cv)
-    finish_application(with_cv, result=READY)
+    finish_application(with_cv, result=SUBMITTED)
     with_cv.patch("/api/applications/1000001", json={"status": "rejected"})
     run = start_search(with_cv)
     (data / "results.json").write_text(json.dumps([
@@ -1012,17 +1019,17 @@ def test_improve_the_match(with_profile, data):
 def test_improve_and_apply_in_batch(with_profile):
     # One of the jobs already had a CV, made with the previous profile.
     create_task(with_profile, type="cv", job_id="1000001")
-    previous = complete(with_profile, CV)["result"]["cv_id"]
-    start_improvement(with_profile, "1000001", "1000002", "1000001", apply=True, require_approval=True)
+    complete(with_profile, CV)
+    start_improvement(with_profile, "1000001", "1000002", "1000001", apply=True)
     complete(with_profile, analysis(50))
     complete(with_profile, None, error="Could not be read")  # the analysis may fail
     round_ = complete(with_profile, improvement("1000002", "1000001"))
     assert [(j["job_id"], j["initial_match"]) for j in round_["result"]["jobs"]] == [("1000001", 50), ("1000002", 60)]
-    done = with_profile.post("/api/improvements/save", json={"job_ids": ["1000001", "1000002"]}).json()
-    assert [(a["id"], a["status"]) for a in done["applications"]] == [("1000001", "creating_cv"), ("1000002", "creating_cv")]
-    new = complete(with_profile, CV)["result"]["cv_id"]
-    application = with_profile.get("/api/applications").json()[0]
-    assert application["status"] == "awaiting_approval" and application["cv"]["id"] == new != previous
+    done = with_profile.post("/api/improvements/save", json={"job_ids": ["1000001"]}).json()
+    # Only the profile is saved: the CVs are decided in the batch, with the improved profile.
+    assert done["applications"] == [] and all(t["type"] != "improvement" for t in done["tasks"])
+    assert done["batch_draft"] == {"job_ids": ["1000001", "1000002"], "before": 55, "after": 60}
+    assert with_profile.get("/api/profile").json() == {"content": "# Ana, improved"}
 
 
 def test_incomplete_and_discarded_improvement(with_profile):

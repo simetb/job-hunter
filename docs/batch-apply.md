@@ -1,6 +1,6 @@
 # Applying to jobs: single job and batches (design)
 
-Status: design, not implemented. Two agents implement it in parallel: **A** (backend, runner, prompts)
+Status: implemented. Two agents implement it in parallel: **A** (backend, runner, prompts)
 and **B** (frontend). Section 9 is the shared contract; nothing outside it may be assumed by either side.
 
 ## 1. What changes
@@ -130,10 +130,12 @@ Entries for portals later removed from the list are harmless and kept.
 ```
 
 `portal_clock[key]` is the earliest time the next agent run on that key may start. It is set when an
-agent run on that key finishes (any outcome where the agent touched the portal: `submitted`, or
-`needs_attention` reported by the agent), as `now + uniform(min_minutes, max_minutes)` using the
-pacing in force at that moment. Backend-only outcomes (`cv_failed`, `email_application` for posts)
-do not set it.
+agent run on that key ends in any way, since the agent may have used the portal before failing
+(`submitted`, `needs_attention` reported by the agent, a runner error, an invalid result, or a run
+abandoned by the runner), as `now + uniform(min_minutes, max_minutes)` using the pacing in force at
+that moment. Backend-only outcomes (`cv_failed`, `email_application` for posts) do not set it. A
+stored time later than `now + max_minutes` (the computer's clock was turned back) is shortened to that
+and saved, so the batch is never held for hours or days.
 
 Batch (stored fields):
 
@@ -214,8 +216,9 @@ Removed fields: `todo` (now `attention.questions`), `error` (now `attention`), `
 ### 3.4 Attention reasons
 
 Reported by the agent: `salary`, `cover_letter`, `assessment`, `login_required`, `captcha`,
-`unknown_question`, `external_site`, `email_application`, `closed`, `cv_upload`, `no_confirmation`,
-`other`.
+`unknown_question`, `external_site`, `email_application`, `closed`, `already_applied` (the portal
+shows the person already applied: it is not sent again), `cv_upload`, `no_confirmation`, `other`. An
+unknown reason from the agent is taken as `other`.
 
 Set only by the backend: `cv_failed` (recommended CV could not be created), `interrupted` (runner
 stopped while applying; it may have been sent), `error` (the agent could not run: Claude Code missing,
@@ -300,7 +303,12 @@ Uninterrupted + generated: when the CV task completes, `creating_cv` → `queued
 
 ### 4.4 Agent result (`Store.finish` for an application)
 
-- Runner error (`error` not null) → `needs_attention` (`error`, detail = error).
+- Runner error that may come after the submit button was pressed (`The local runner was stopped.`,
+  `The {n}-minute limit was exceeded.`, `The agent exited with code {n}.`) → `needs_attention`
+  (`interrupted`), like an abandoned run.
+- Any other runner error (`error` not null) → `needs_attention` (`error`, detail = error).
+- `agent.py apply` reports a `submitted` outcome even if the AI also wrote an `error`: as an error it
+  could be retried and sent twice.
 - Result validated with `ApplyOutcome` (section 6.3):
   - `outcome == "submitted"` with non-empty `evidence.confirmation_text` → `submitted`,
     `submission = {by:"agent", at: now, portal: key, evidence, url}`.
@@ -319,8 +327,8 @@ batch paused, alert.
 
 | Action | Allowed when | Effect |
 | --- | --- | --- |
-| Pause batch | `running` | `paused` (`person`). The job being applied finishes. |
-| Resume batch | `paused` | → `running`. If `pause_reason == daily_limit` and the cap of `paused_portal` is still reached today: 409 `"The daily limit for {portal} has been reached. The batch resumes tomorrow, or raise the limit to continue today."` |
+| Pause batch | `running`, or `paused` by the daily limit | `paused` (`person`). The job being applied finishes. A batch held by the daily limit no longer resumes by itself ("Keep paused"). |
+| Resume batch | `paused` | → `running`. If `pause_reason == daily_limit` and the cap of the portal of the next queued job is still reached today: 409 `"The daily limit for {portal} has been reached. The batch resumes tomorrow, or raise the limit to continue today."` |
 | Stop batch | `running` / `paused` | `stopped`, `finished = now`. Not-started jobs (`creating_cv`, `awaiting_review`, `queued`) are removed from the queue (pending CV tasks removed as today). `applying` finishes and is recorded. `needs_attention` jobs stay. |
 | Skip job | `creating_cv`, `awaiting_review`, `queued`, `needs_attention` | `skipped` (pending CV task removed). `applying` → 409 `"The agent is applying to this job. Wait for it to finish."` |
 | Review: continue / create CV | `awaiting_review` | section 4.3 |
@@ -772,3 +780,25 @@ Components:
 
 Agent B may mock `ApplyState` responses until agent A lands; neither changes the contract without
 updating this document.
+
+## 12. Safeguards added after the adversarial review
+
+- **Daily cap.** Besides the agent's confirmed submissions, it counts the applications the agent may
+  have sent without a confirmation (`no_confirmation`, `interrupted`), recorded in the application as
+  `possibly_sent = {portal, at}`. The mark stays when the person later marks it as sent or retries, so
+  each application counts once.
+- **Retry warning.** For `interrupted`, `no_confirmation` and `error`, the attention card warns that the
+  application may have been sent and asks the person to check the portal before retrying. Retry is not
+  offered for `already_applied` or posts.
+- **Prompt.** The agent stops with `already_applied` when the portal shows the person already applied;
+  never contacts recruiters or the company, follows, saves or shares anything; applies only to the given
+  job and stops after the confirmation; after pressing the final button it never reloads on a 429.
+- **Stop.** The queue is emptied before the batch is marked as stopped, so a crash in between cannot
+  leave queued applications in a stopped batch.
+- **Import.** `batches.json` is imported with `applications.json`, so the batches and the pace of each
+  portal survive moving to another installation.
+- **Same vacancy, another link.** Creating a batch is refused when a job is the same vacancy (by
+  `AlreadyApplied`: same title and company on another portal, or on the same portal and location) as
+  another application in progress or submitted, or as another job of the same batch.
+- **Alerts.** While a batch already has an unseen `batch_needs_attention` alert, further applications of
+  that batch that need attention do not raise another one (for example when every recommended CV fails).

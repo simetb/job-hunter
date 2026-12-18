@@ -3,6 +3,7 @@ import { api, errorMessage } from './api'
 import { configuredProviders } from './aiProviders'
 import { adoptServerLanguage, useI18n, type TranslationKey } from './i18n'
 import { AlertBanner, useAlertText } from './components/AlertBanner'
+import { isAlertSettled } from './alertRelevance'
 import { showWebNotification } from './notifications'
 import { Settings } from './components/Settings'
 import { AiConnection } from './components/AiConnection'
@@ -219,6 +220,10 @@ export default function App() {
     setAlerts((current) => current.map((a) => (a.id === id ? { ...a, seen: true } : a)))
     void api.alertSeen(id).catch(() => {})
   }
+  // An alert about something already dealt with (a decision taken, an application resolved) stops showing by itself.
+  useEffect(() => {
+    for (const alert of alerts) if (!alert.seen && isAlertSettled(alert, applications, batches)) dismissAlert(alert.id)
+  }, [alerts, applications, batches])
 
   // Status: every second while work is running, every five when idle.
   useEffect(() => {

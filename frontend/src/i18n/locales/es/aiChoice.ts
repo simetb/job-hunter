@@ -5,6 +5,6 @@ export const aiChoiceEs: Partial<typeof aiChoice> = {
   'aiChoice.none': 'Todavía no hay ninguna IA configurada.',
   'aiChoice.noneLink': 'Configurar una IA en Primeros pasos',
   'aiChoice.addAnother': 'Añadir otra IA',
-  'aiChoice.notConfigured': '{provider} está seleccionada, pero ya no está configurada. Elija otra IA o vuelva a configurarla en Primeros pasos.',
+  'aiChoice.notConfigured': '{provider} está seleccionada, pero ya no está configurada. Elige otra IA o vuelve a configurarla en Primeros pasos.',
   'aiChoice.setUpAgain': 'Configurar {provider} de nuevo',
 }

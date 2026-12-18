@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Job Hunter
-Comment=Searches for jobs and prepares your applications
+Comment=Searches for jobs and submits your applications
 Exec=job-hunter open --desktop
 Icon=job-hunter
 Terminal=false

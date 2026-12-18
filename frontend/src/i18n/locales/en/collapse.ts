@@ -3,6 +3,8 @@ export const collapse = {
   'collapsible.count': '{count} items',
   'collapsible.expand': 'Expand',
   'collapsible.collapse': 'Collapse',
-  'improvement.jobs': 'Offers to improve',
-  'evaluate.list': 'Evaluated offers',
+  'improvement.jobs': 'Jobs to improve',
+  'evaluate.list': 'Evaluated jobs',
+  'settings.recommendedList': 'Portals found',
+  'companies.recommendedList': 'Companies found',
 }

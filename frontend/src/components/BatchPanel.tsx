@@ -85,7 +85,7 @@ export function BatchPanel({ batch, applications, cvs, tasks, hasProfile, prefs,
     if (next?.status === 'awaiting_review') return t('batch.status.awaitingYou')
     if (next?.status === 'creating_cv') return t('batch.status.creatingCv', { title: next.job.title })
     if (batch.waiting_until) {
-      return t('batch.status.waiting', { time: format.date(batch.waiting_until, { hour: '2-digit', minute: '2-digit' }) })
+      return t('batch.status.waiting', { time: format.dateTime(batch.waiting_until, { hour: '2-digit', minute: '2-digit' }) })
     }
     return t('batch.status.running')
   })()
@@ -116,6 +116,11 @@ export function BatchPanel({ batch, applications, cvs, tasks, hasProfile, prefs,
           {batch.status === 'running' && (
             <button onClick={() => actions.pause(batch.id)} className="button">
               {t('batch.panel.pause')}
+            </button>
+          )}
+          {batch.status === 'paused' && batch.pause_reason === 'daily_limit' && (
+            <button onClick={() => actions.pause(batch.id)} title={t('batch.panel.keepPausedHelp')} className="button">
+              {t('batch.panel.keepPaused')}
             </button>
           )}
           {batch.status === 'paused' && (

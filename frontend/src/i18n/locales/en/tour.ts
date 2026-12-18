@@ -25,13 +25,13 @@ export const tour = {
     'Save your preferences and start the search from here. You can also enable the notification option next to this button to be informed when it finishes.',
   'tour.results.title': 'Results',
   'tour.results.text':
-    'The jobs found are listed here, with their match with your profile. From each job you can evaluate it or prepare an application.',
+    'The jobs found are listed here, with their match with your profile. Apply to one job, or select several and apply to them in a batch.',
   'tour.evaluate.title': 'Evaluate a job',
   'tour.evaluate.text':
     'Paste the link or the description of any job you found yourself and the AI will assess how well it fits your profile.',
   'tour.applications.title': 'Applications',
   'tour.applications.text':
-    'Applications can be prepared one by one or in a batch. You may review each job before it is submitted, or continue without interruptions and review the outcome afterwards.',
+    'Follow your applications here. The agent fills in and submits each one on the portal, at the pace you set. You may review each job before it is sent or let the batch run without interruptions. When a required question cannot be answered from your CV or profile, nothing is sent and the batch pauses for your attention.',
   'tour.documents.title': 'CV and profile',
   'tour.documents.text':
     'Upload your CVs and keep your profile up to date. The AI relies only on this information and never invents experience.',

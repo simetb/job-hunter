@@ -102,7 +102,7 @@ def has_work() -> bool:
     """Whether any work is running or queued."""
     # The running copy may be an older one, which answers with Spanish keys and statuses.
     busy = {
-        "pending", "running", "searching", "filtering", "creating_cv", "preparing",
+        "pending", "running", "searching", "filtering", "creating_cv", "queued", "applying", "preparing",
         "pendiente", "en_curso", "buscando", "filtrando", "creando_cv", "preparando",
     }  # fmt: skip
     for path in ("search", "tasks", "applications"):

@@ -271,6 +271,13 @@ def test_never_applies_to_a_post(apply_job, tmp_path):
     assert not (tmp_path / "args").exists()
 
 
+def test_a_submission_is_reported_even_with_an_error(apply_job):
+    """Reported as an error, it could be retried and sent twice."""
+    r = apply_job(SUBMITTED | {"error": "The page was slow"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert json.loads(r.stdout.splitlines()[-1].partition(" ")[2])["outcome"] == "submitted"
+
+
 def test_application_error(apply_job):
     output = SUBMITTED | {"error": "Chrome not connected", "outcome": "needs_attention", "evidence": None}
     r = apply_job(output)

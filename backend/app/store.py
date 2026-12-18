@@ -2,6 +2,7 @@
 
 import json
 import random
+import re
 import threading
 import time
 import uuid
@@ -63,6 +64,11 @@ TASK_ACTIVE = ("pending", "running")
 MAX_LOGS = 1000
 RUNNER_CONNECTED_S = 10
 RUNNER_LOST_S = 60
+# Runner errors that may come after the agent pressed the submit button: the application may have been sent.
+CUT_SHORT = re.compile(
+    r"The local runner was stopped\.|The \d+-minute limit was exceeded\.|The agent exited with code -?\d+\."
+)
+INTERRUPTED_DETAIL = "The local runner stopped while applying. Check on the portal whether the application was sent."
 GOOD_MATCH = 80  # match from which a job is compared automatically when the search ends
 MAX_AUTO_COMPARISONS = 3
 
@@ -442,9 +448,8 @@ class Store:
         waiting = None
         if next_id and batch["status"] == "running":
             key = pacing_key(Job.model_validate(mine[next_id]["job"]), prefs)
-            until = clock.get(key)
-            if until and datetime.fromisoformat(until) > self._clock():
-                waiting = until
+            if until := self._portal_free_at(key, clock, prefs):
+                waiting = until.isoformat(timespec="seconds")
         view = {k: v for k, v in batch.items() if k != "review_alerted"}
         return view | {"progress": progress, "next_job_id": next_id, "waiting_until": waiting}
 
@@ -466,16 +471,38 @@ class Store:
             return OTHER_WEBSITES.get(prefs.language, OTHER_WEBSITES["en"])
         return next((p.name for p in prefs.portals if p.domain == key), key)
 
+    def _portal_free_at(self, key: str, clock: dict[str, str], prefs: SavedPreferences) -> datetime | None:
+        """When the portal may be used again, or None if it may be used now.
+
+        Never later than its maximum wait from now: if the computer's clock was turned back, the stored time could
+        otherwise hold the batch for hours or days.
+        """
+        if not (until := clock.get(key)):
+            return None
+        now_ = self._clock()
+        latest = (now_ + timedelta(minutes=prefs.apply_pacing.for_key(key).max_minutes)).replace(microsecond=0)
+        until_ = min(datetime.fromisoformat(until), latest)
+        return until_ if until_ > now_ else None
+
     def _agent_submissions_today(self, key: str, applications: list[dict[str, Any]]) -> int:
+        """Applications the agent sent today on this portal, counting those it may have sent without confirmation."""
         today = self._today()
+
+        def today_on_portal(mark: dict[str, Any] | None) -> bool:
+            if not mark or mark["portal"] != key:
+                return False
+            return datetime.fromisoformat(mark["at"]).astimezone().date().isoformat() == today
+
         return sum(
             1
             for a in applications
-            if (s := a.get("submission"))
-            and s["by"] == "agent"
-            and s["portal"] == key
-            and datetime.fromisoformat(s["at"]).astimezone().date().isoformat() == today
+            if ((s := a.get("submission")) and s["by"] == "agent" and today_on_portal(s))
+            or today_on_portal(a.get("possibly_sent"))
         )
+
+    def _next_in_queue(self, batch: dict[str, Any], applications: list[dict[str, Any]]) -> dict[str, Any] | None:
+        mine = {a["id"]: a for a in applications if a.get("batch_id") == batch["id"]}
+        return next((mine[j] for j in batch["job_ids"] if j in mine and mine[j]["status"] in IN_QUEUE), None)
 
     def _pause_batch(self, batch_id: str, reason: str, portal: str | None = None, resume_on: str | None = None) -> None:
         data = self._read_batches()
@@ -507,6 +534,12 @@ class Store:
         self._move_to(current, "needs_attention")
         if batch_id := current.get("batch_id"):
             self._pause_batch(batch_id, "needs_attention")
+        if batch_id and any(
+            a["kind"] == "batch_needs_attention" and not a["seen"] and a["values"].get("batch_id") == batch_id
+            for a in self.alerts.list()
+        ):
+            # One alert until the person looks: when every recommended CV fails, for example, 50 would follow.
+            return
         job = current["job"]
         self.alerts.add(
             "batch_needs_attention",
@@ -593,7 +626,10 @@ class Store:
                 resume_on=tomorrow,
             )
             return None
-        if (until := data["portal_clock"].get(key)) and self._clock() < datetime.fromisoformat(until):
+        if free_at := self._portal_free_at(key, data["portal_clock"], prefs):
+            if datetime.fromisoformat(data["portal_clock"][key]) > free_at:  # the clock was turned back: kept shorter
+                data["portal_clock"][key] = free_at.isoformat(timespec="seconds")
+                self._write_batches(data)
             return None  # not yet; tasks such as creating CVs go on meanwhile
         current["submit"] = True
         current.pop("previous_attention", None)
@@ -602,6 +638,13 @@ class Store:
         return {"type": "application", "id": job_id, "model": current.get("model", ""), "submit": True}
 
     def _finish_application(self, current: dict[str, Any], error: str | None, result: Any) -> None:
+        prefs = self.preferences()
+        key = pacing_key(Job.model_validate(current["job"]), prefs)
+        self._start_wait(key, prefs)  # the agent may have touched the portal, even if it failed
+        if error is not None and CUT_SHORT.fullmatch(error):
+            self._possibly_sent(current, key)
+            self._flag_attention(current, "interrupted", INTERRUPTED_DETAIL)
+            return
         if error is not None:
             self._flag_attention(current, "error", error)
             return
@@ -610,10 +653,7 @@ class Store:
         except ValidationError:
             self._flag_attention(current, "error", "Claude did not report a result.")
             return
-        prefs = self.preferences()
-        key = pacing_key(Job.model_validate(current["job"]), prefs)
         current["summary"] = outcome.summary[:1500]
-        self._start_wait(key, prefs)  # the agent touched the portal
         evidence = outcome.evidence
         if outcome.outcome == "submitted" and evidence and evidence.confirmation_text.strip():
             current.update(
@@ -628,11 +668,16 @@ class Store:
                 },
             )
             self._move_to(current, "submitted")
-        elif outcome.outcome == "submitted":
+        elif outcome.outcome == "submitted" or outcome.reason == "no_confirmation":
             detail = "The portal did not show a confirmation after submitting. Check whether the application was sent."
+            self._possibly_sent(current, key)
             self._flag_attention(current, "no_confirmation", outcome.detail or detail)
         else:
             self._flag_attention(current, outcome.reason or "other", outcome.detail, outcome.questions)
+
+    def _possibly_sent(self, current: dict[str, Any], key: str) -> None:
+        """The submit button may have been pressed: it counts for the daily limit, as a sent one would."""
+        current["possibly_sent"] = {"portal": key, "at": self._stamp()}
 
     def _start_wait(self, key: str, prefs: SavedPreferences) -> None:
         """The next run on this portal waits a random time between its minimum and maximum."""
@@ -655,13 +700,14 @@ class Store:
 
         applications = self.applications()
         abandoned = [a for a in applications if a["status"] == "applying"]
+        if abandoned:
+            prefs = self.preferences()
         for application in abandoned:
+            key = pacing_key(Job.model_validate(application["job"]), prefs)
+            self._start_wait(key, prefs)  # the agent may have used the portal until it stopped
+            self._possibly_sent(application, key)
             # It may have been sent: it is never retried by itself.
-            self._flag_attention(
-                application,
-                "interrupted",
-                "The local runner stopped while applying. Check on the portal whether the application was sent.",
-            )
+            self._flag_attention(application, "interrupted", INTERRUPTED_DETAIL)
         if abandoned:
             write_json(self.applications_path, applications)
 
@@ -685,6 +731,12 @@ class Store:
                 raise Conflict(f"Choose between 1 and {MAX_BATCH_JOBS} jobs.")
             applications = self.applications()
             jobs = {}
+            # The same vacancy under another link (another portal, or evaluated from its address) counts as well.
+            others = [
+                a["job"]
+                for a in applications
+                if a["id"] not in job_ids and a["status"] not in ("skipped", "needs_attention")
+            ]
             for job_id in job_ids:
                 jobs[job_id] = self._job(job_id)
                 current = self._find(applications, job_id)
@@ -692,6 +744,13 @@ class Store:
                     raise Conflict(
                         f"The application for \"{current['job']['title']}\" is already in progress or submitted."
                     )
+                if jobs[job_id] in AlreadyApplied(others):
+                    job = jobs[job_id]
+                    raise Conflict(
+                        f"An application for \"{job.title}\" at {job.company} is already in progress or submitted "
+                        "through another link."
+                    )
+                others.append(jobs[job_id].model_dump(mode="json"))  # twice in the same batch, under two links
             if mode == "uninterrupted":
                 if not cv:
                     raise Conflict("Choose the CV to apply with.")
@@ -823,10 +882,13 @@ class Store:
         return data, batch
 
     def pause_batch(self, batch_id: str) -> None:
-        """The job being applied to finishes: an agent is never interrupted halfway through a submission."""
+        """The job being applied to finishes: an agent is never interrupted halfway through a submission.
+
+        A batch held by the daily limit stays paused by the person instead: it no longer resumes by itself.
+        """
         with self._lock:
             data, batch = self._batch_for_change(batch_id)
-            if batch["status"] == "running":
+            if batch["status"] == "running" or batch["pause_reason"] == "daily_limit":
                 batch.update(status="paused", pause_reason="person", paused_portal=None, resume_on=None)
                 batch["updated"] = self._stamp()
                 self._write_batches(data)
@@ -835,10 +897,13 @@ class Store:
         with self._lock:
             data, batch = self._batch_for_change(batch_id)
             if batch["status"] == "paused":
-                if batch["pause_reason"] == "daily_limit":
-                    prefs, key = self.preferences(), batch["paused_portal"]
+                applications = self.applications()
+                if batch["pause_reason"] == "daily_limit" and (next_ := self._next_in_queue(batch, applications)):
+                    # The portal of the job that comes next: the one that hit the limit may have been skipped since.
+                    prefs = self.preferences()
+                    key = pacing_key(Job.model_validate(next_["job"]), prefs)
                     cap = prefs.apply_pacing.for_key(key).daily_cap
-                    if cap and self._agent_submissions_today(key, self.applications()) >= cap:
+                    if cap and self._agent_submissions_today(key, applications) >= cap:
                         raise Conflict(
                             f"The daily limit for {self._portal_name(key, prefs)} has been reached. "
                             "The batch resumes tomorrow, or raise the limit to continue today."
@@ -856,10 +921,12 @@ class Store:
                 current = self._find(applications, job_id)
                 if current and current.get("batch_id") == batch_id and current["status"] in IN_QUEUE:
                     tasks = self._dequeue(applications, current, tasks)
-            batch.update(status="stopped", finished=self._stamp(), updated=self._stamp())
-            self._write_batches(data)
+            # The queue is emptied first: if the app closes in between, a running batch with nothing queued just
+            # completes, while a stopped batch would leave its queued applications with no way forward.
             write_json(self.applications_path, applications)
             write_json(self.tasks_path, tasks)
+            batch.update(status="stopped", finished=self._stamp(), updated=self._stamp())
+            self._write_batches(data)
 
     def _dequeue(
         self, applications: list[dict[str, Any]], current: dict[str, Any], tasks: list[dict[str, Any]]

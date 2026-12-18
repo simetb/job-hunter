@@ -2,7 +2,7 @@
 pkgname=job-hunter
 pkgver=@VERSION@
 pkgrel=1
-pkgdesc='Searches for jobs and prepares your applications with the AI you choose'
+pkgdesc='Searches for jobs and submits your applications with the AI you choose'
 arch=(any)
 license=(custom)
 depends=(python pango harfbuzz ttf-font procps-ng)  # without any font, Pango fails when creating the PDF

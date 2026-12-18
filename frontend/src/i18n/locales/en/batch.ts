@@ -30,6 +30,7 @@ export const batch = {
   'attentionReason.external_site': 'The application continues on another website',
   'attentionReason.email_application': 'This job is applied to by e-mail or message',
   'attentionReason.closed': 'The job no longer accepts applications',
+  'attentionReason.already_applied': 'The portal shows that you already applied to this job',
   'attentionReason.cv_upload': 'The portal does not accept the chosen CV',
   'attentionReason.no_confirmation': 'The portal did not confirm the submission',
   'attentionReason.cv_failed': 'The recommended CV could not be created',
@@ -124,6 +125,8 @@ export const batch = {
   'batch.panel.improvement': 'Average match raised from {before}% to {after}%.',
   'batch.panel.pause': 'Pause',
   'batch.panel.resume': 'Resume',
+  'batch.panel.keepPaused': 'Keep paused',
+  'batch.panel.keepPausedHelp': 'The batch will not resume by itself; resume it when you choose.',
   'batch.panel.stop': 'Stop batch',
   'batch.panel.dismiss': 'Dismiss',
   'batch.panel.stopConfirm':
@@ -168,6 +171,8 @@ export const batch = {
   'batch.attention.open': 'Open the job',
   'batch.attention.markSent': 'I have sent it',
   'batch.attention.retry': 'Retry',
+  'batch.attention.checkBeforeRetry':
+    'The application may have been sent. Before retrying or applying again, check on the portal that it was not, so that it is not sent twice.',
   'batch.attention.skip': 'Skip',
   'batch.attention.remove': 'Remove',
   'batch.attention.resume': 'Resume the batch',

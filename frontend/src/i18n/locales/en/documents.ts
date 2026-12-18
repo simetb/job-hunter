@@ -10,7 +10,7 @@ export const documents = {
   'applications.viewJob': 'View on {portal}',
   'applications.log': 'Log ({count})',
   'applications.empty':
-    'There are no applications yet. Select one or more jobs in “Results”: Claude will open each application in your Chrome, attach the CV and stop before submitting it.',
+    'There are no applications yet. Select one or more jobs in “Results”: Claude fills in and submits each application in your Chrome, at the pace you set, and stops to ask for your attention when it cannot answer a required field.',
   'applications.count.submitted': 'Submitted',
   'applications.count.interview': 'Interviewing',
   'applications.count.offer': 'With an offer',
@@ -20,7 +20,7 @@ export const documents = {
 
   // Browser
   'browser.heading': 'Chrome for applying',
-  'browser.chosen': 'Applications are opened in “{name}”.',
+  'browser.chosen': 'Applications are submitted in “{name}”.',
   'browser.unchosen':
     'If your Claude account has several Chrome browsers connected, you will be asked to choose one the first time you apply.',
   'browser.forget': 'Choose another one next time',

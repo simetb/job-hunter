@@ -10,7 +10,8 @@ from pathlib import Path
 from startup import StartupError
 from system import ROOT
 
-JSON = ("preferences.json", "results.json", "run.json", "applications.json", "tasks.json", "cvs.json")
+# batches.json goes with applications.json: their batch, and when each portal may be used again.
+JSON = ("preferences.json", "results.json", "run.json", "applications.json", "tasks.json", "cvs.json", "batches.json")
 # Files of an installation written by a previous (Spanish-named) version.
 OTHER = ("profile.md", "profile.previous.md", "template.pdf")
 LEGACY_FILES = {

@@ -535,7 +535,7 @@ def test_store_migrates_on_start_and_the_api_serves_the_old_data(home):
     assert api.get("/api/external-ai").json() == {
         "base_url": "https://api.example.com/v1", "model": "casa/m:free", "has_api_key": True,
     }
-    assert [a["status"] for a in api.get("/api/applications").json()] == ["ready", "needs_action", "submitted"]
+    assert [a["status"] for a in api.get("/api/applications").json()] == ["needs_attention", "needs_attention", "submitted"]
     assert len(api.get("/api/tasks").json()) == len(OLD_TASKS)
     assert [j["key"] for j in api.get("/api/results").json()["jobs"]] == ["1000010", "1000011"]
     assert api.get("/api/profile").json() == {"content": PROFILE}

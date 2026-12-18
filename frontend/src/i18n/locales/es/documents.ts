@@ -11,17 +11,17 @@ export const documentsEs: Partial<typeof documents> = {
   'applications.viewJob': 'Ver en {portal}',
   'applications.log': 'Registro ({count})',
   'applications.empty':
-    'Todavía no hay propuestas. Selecciona una o varias ofertas en «Resultados»: Claude abrirá cada solicitud en tu Chrome, adjuntará el CV y se detendrá antes de enviarla.',
+    'Todavía no hay candidaturas. Selecciona una o varias ofertas en «Resultados»: Claude rellena y envía cada candidatura en tu Chrome, al ritmo que indiques, y se detiene para pedir tu atención cuando no puede responder un campo obligatorio.',
   'applications.count.submitted': 'Enviadas',
   'applications.count.interview': 'En entrevista',
   'applications.count.offer': 'Con oferta',
   'applications.count.rejected': 'Rechazadas',
-  'applications.section': 'Propuestas aplicadas',
+  'applications.section': 'Candidaturas',
 
 
   // Browser
   'browser.heading': 'Chrome para aplicar',
-  'browser.chosen': 'Las solicitudes se abren en «{name}».',
+  'browser.chosen': 'Las candidaturas se envían desde «{name}».',
   'browser.unchosen':
     'Si tu cuenta de Claude tiene varios Chrome conectados, se te pedirá que elijas uno la primera vez que apliques.',
   'browser.forget': 'Elegir otro la próxima vez',
